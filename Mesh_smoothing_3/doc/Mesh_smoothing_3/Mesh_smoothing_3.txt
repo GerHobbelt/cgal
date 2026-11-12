@@ -1,0 +1,77 @@
+namespace CGAL {
+
+/*!
+
+\mainpage User Manual
+
+\anchor Chapter_3D_Mesh_smoothing
+
+\cgalAutoToc
+
+\author François Protais
+
+\section secMeshSmoothing3 Volume Mesh Smoothing and Geometric Fitting
+
+This package implements an optimization algorithm for improving the quality of
+volumetric meshes and fitting them to geometric targets. It can be used to improve an already valid mesh, untangle
+an invalid mesh, or deform a mesh so that its boundary follows a prescribed
+geometry.
+
+The algorithm only modifies vertex coordinates. It does not insert or remove
+vertices, change cell connectivity, or alter the combinatorial structure of the
+input mesh. Consequently, cell indices, material labels, adjacency relations,
+and other data attached to the mesh are preserved throughout the
+optimization.
+
+\subsection ssecMeshSmoothingAlgorithm Smoothing and Fitting Algorithm
+
+The algorithm optimizes vertex positions according to an element-quality
+energy. It currently uses a conformal energy (MIPS3D) that improves 
+the dihedral angles of the cells. Interior vertices are moved
+to improve the volume mesh, while boundary vertices can additionally be
+attracted towards a target geometry.
+
+The energy possesses a barrier term preventing element inversion. 
+For an initially valid mesh, all accepted optimization steps preserve element orientation, 
+providing a validity guarantee while the element quality is improved. 
+The use of a penalization approach allows the optimizer to start from an invalid meshes, 
+and recover a valid configuration by untangling inverted elements.
+
+Geometric targets can be specified at several dimensions:
+
+- surface targets constrain boundary polygons to locally estimated tangent
+  planes;
+- curve targets constrain selected mesh edges to target tangent directions;
+- point targets attract individual vertices to prescribed positions.
+
+Surface patches and curves may be assigned different identifiers, allowing
+different parts of the mesh to use different target geometries. Constraints
+are soft and weighted by default, so geometric fidelity can be balanced
+against element quality. Vertices, or individual coordinate dimensions, can
+also be locked when hard constraints are required. Combining surface, curve,
+and point targets allows smooth regions, sharp curves, corners, and user
+handles to be treated within the same optimization.
+
+By recovering the tangent planes of the target geometry, the smoother
+can recover curvature discontinuities enabling automatic feature recovery/preservation.
+
+\section secMeshSmoothing3API API
+
+The main function of the package is `CGAL::boundary_aware_mesh_smoothing()`, 
+which takes a `CGAL::Mesh_complex_3_in_triangulation_3` as input and updates its vertex coordinates to improve element quality and fit to geometric targets.
+
+\section secMeshSmoothing3Examples Examples
+
+\subsection ssecMeshSmoothingC3t3 Direct Smoothing of a C3t3
+
+The following example demonstrates the direct use of the smoother on a
+`CGAL::Mesh_complex_3_in_triangulation_3`. A multi-domain `C3t3` is generated
+from a labeled image and deformed to create an initial input. The
+`boundary_aware_mesh_smoothing` is then called on the generated `C3t3`.
+
+\cgalExample{Mesh_smoothing_3/c3t3_smooth.cpp}
+
+
+
+*/
+} /* namespace CGAL */

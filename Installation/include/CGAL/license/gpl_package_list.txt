@@ -2,6 +2,7 @@ AABB_tree 3D Fast Intersection and Distance Computation
 Advancing_front_surface_reconstruction Advancing Front Surface Reconstruction
 Alpha_shapes_2 2D Alpha Shapes
 Alpha_shapes_3 3D Alpha Shapes
+Alpha_wrap_2 2D Alpha Wrapping
 Alpha_wrap_3 3D Alpha Wrapping
 Apollonius_graph_2 2D Apollonius Graphs (Delaunay Graphs of Disks)
 Arrangement_on_surface_2 2D Arrangements
@@ -34,6 +35,7 @@ Kinetic_surface_reconstruction Kinetic Surface Reconstruction
 Matrix_search Monotone and Sorted Matrix Search
 Mesh_2 2D Conforming Triangulations and Meshes
 Mesh_3 3D Mesh Generation
+Mesh_smoothing_3 3D Mesh Smoothing
 Minkowski_sum_2 2D Minkowski Sums
 Minkowski_sum_3 3D Minkowski Sum of Polyhedra
 Nef_2 2D Boolean Operations on Nef Polygons
@@ -94,6 +96,7 @@ Straight_skeleton_extrusion_2 2D Straight Skeleton Extrusion
 Stream_lines_2 2D Placement of Streamlines
 Surface_mesh_approximation Triangulated Surface Mesh Approximation
 Surface_mesh_deformation Triangulated Surface Mesh Deformation
+Surface_mesh_decomposition Triangulated Surface Mesh Decomposition
 Surface_mesher 3D Surface Mesh Generation
 Surface_mesh Surface Mesh
 Surface_mesh_parameterization Triangulated Surface Mesh Parameterization
