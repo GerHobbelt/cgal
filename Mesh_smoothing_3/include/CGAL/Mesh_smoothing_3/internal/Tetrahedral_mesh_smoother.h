@@ -18,6 +18,7 @@
 #include <CGAL/Mesh_smoothing_3/internal/utils/math_functions.h>
 #include <CGAL/Mesh_smoothing_3/internal/utils/Function_minimizer.h>
 #include <CGAL/Mesh_smoothing_3/internal/utils/log_time.h>
+#include <CGAL/Mesh_smoothing_3/internal/utils/loops.h>
 
 
 #include <CGAL/IO/Color_ostream.h>
@@ -31,11 +32,15 @@
 #include <random>
 #include <fstream>
 
+
+#include <CGAL/Mesh_smoothing_3/Smoothing_status.h>
+
+
 namespace CGAL {
 
 namespace Mesh_smoothing_3_internal {
 
-template<typename Surface_patch_index, typename Curve_index>
+template<typename Surface_patch_index, typename Curve_index, typename ConcurrencyTag>
 class Tetrahedral_mesh_smoother {
 public:
     Tetrahedral_mesh_smoother(
@@ -107,6 +112,9 @@ public:
 
     void set_starting_untangling_epsilon(double eps) { start_untangle_eps = eps; };
 
+
+
+
     double min_valid_edge_size = 1e-6;
 
     double boundary_weight = 1.;
@@ -133,6 +141,10 @@ public:
 
     unsigned number_of_outer_iter = 0;
     unsigned number_of_lbfgs_iter = 0;
+
+    double time_limit = 0.;
+    unsigned max_nb_metric_evaluations = 0;
+    CGAL::Mesh_smoothing_3::Smoothing_status * smoother_status = nullptr;
 
 public:
     bool exact_predicate_status = false;
@@ -367,8 +379,8 @@ private:
 //                                           Implementation                                      //
 // ==============================================================================================//
 
-template<typename Surface_patch_index, typename Curve_index>
-inline Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::Tetrahedral_mesh_smoother(
+template<typename Surface_patch_index, typename Curve_index, typename ConcurrencyTag>
+inline Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index, ConcurrencyTag>::Tetrahedral_mesh_smoother(
     Eigen::VectorXd &coords,
     std::vector<bool> const &locks,
     std::vector<std::array<unsigned, 4>> const &tetrahedra,
@@ -391,8 +403,8 @@ inline Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::Tetrahedral_
     compute_determinants();
 }
 
-template<typename Surface_patch_index, typename Curve_index>
-inline void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::set_boundary_without_query(
+template<typename Surface_patch_index, typename Curve_index, typename ConcurrencyTag>
+inline void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index, ConcurrencyTag>::set_boundary_without_query(
     std::vector<std::vector<unsigned>> const &bnd_faces,
     std::vector<std::pair<unsigned, std::vector<std::array<unsigned, 2>>>> const *vert_and_face_corners,
     std::vector<Surface_patch_index> const &ids
@@ -418,8 +430,8 @@ inline void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::set_bou
 }
 
 
-template<typename Surface_patch_index, typename Curve_index>
-inline void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::set_boundary_with_singular_query(
+template<typename Surface_patch_index, typename Curve_index, typename ConcurrencyTag>
+inline void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index, ConcurrencyTag>::set_boundary_with_singular_query(
     std::vector<std::vector<unsigned>> const &bnd_faces,
     std::vector<std::pair<unsigned, std::vector<std::array<unsigned, 2>>>> const *vert_and_face_corners,
     Boundary_query boundary_query,
@@ -431,8 +443,8 @@ inline void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::set_bou
     _boundary_query = boundary_query;
 }
 
-template<typename Surface_patch_index, typename Curve_index>
-inline void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::set_boundary_with_batch_query(
+template<typename Surface_patch_index, typename Curve_index, typename ConcurrencyTag>
+inline void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index, ConcurrencyTag>::set_boundary_with_batch_query(
     std::vector<std::vector<unsigned>> const &bnd_faces,
     std::vector<std::pair<unsigned, std::vector<std::array<unsigned, 2>>>> const *vert_and_face_corners,
     Boundary_batch_query boundary_query,
@@ -444,8 +456,8 @@ inline void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::set_bou
     _boundary_batch_query = boundary_query;
 }
 
-template<typename Surface_patch_index, typename Curve_index>
-inline void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::set_curve_network_with_singular_query(
+template<typename Surface_patch_index, typename Curve_index, typename ConcurrencyTag>
+inline void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index, ConcurrencyTag>::set_curve_network_with_singular_query(
         std::vector<std::array<unsigned, 2>> const &edges,
         std::vector<Curve_index> const &edge_ids,
         Curve_query query
@@ -460,8 +472,8 @@ inline void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::set_cur
     _curve_query = query;
 }
 
-template<typename Surface_patch_index, typename Curve_index>
-inline void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::set_curve_network_with_batch_query(
+template<typename Surface_patch_index, typename Curve_index, typename ConcurrencyTag>
+inline void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index, ConcurrencyTag>::set_curve_network_with_batch_query(
         std::vector<std::array<unsigned, 2>> const &edges,
         std::vector<Curve_index> const &edge_ids,
         Curve_batch_query query
@@ -479,8 +491,8 @@ inline void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::set_cur
     _edge_batch_query_results.resize(edges.size());
 }
 
-template<typename Surface_patch_index, typename Curve_index>
-inline void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::set_quadratic_target_positions(
+template<typename Surface_patch_index, typename Curve_index, typename ConcurrencyTag>
+inline void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index, ConcurrencyTag>::set_quadratic_target_positions(
         std::vector<std::tuple<unsigned, Eigen::Vector3d, double>> const &targets
 )
 {
@@ -488,13 +500,13 @@ inline void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::set_qua
     _point_target_position = targets;
 }
 
-template<typename Surface_patch_index, typename Curve_index>
-inline void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::set_validation_query(Validation_query query) {
+template<typename Surface_patch_index, typename Curve_index, typename ConcurrencyTag>
+inline void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index, ConcurrencyTag>::set_validation_query(Validation_query query) {
     _validation_query = query;
 }
 
-template<typename Surface_patch_index, typename Curve_index>
-inline Eigen::Matrix3d Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::Tet_storage::compute_jacobian(Eigen::VectorXd const &coords) const {
+template<typename Surface_patch_index, typename Curve_index, typename ConcurrencyTag>
+inline Eigen::Matrix3d Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index, ConcurrencyTag>::Tet_storage::compute_jacobian(Eigen::VectorXd const &coords) const {
         return    ig[0] * Math_functions::sub_line_vector(coords,verts[0])
                 + ig[1] * Math_functions::sub_line_vector(coords,verts[1])
                 + ig[2] * Math_functions::sub_line_vector(coords,verts[2])
@@ -502,58 +514,65 @@ inline Eigen::Matrix3d Tetrahedral_mesh_smoother<Surface_patch_index, Curve_inde
 }
 
 
-template<typename Surface_patch_index, typename Curve_index>
-inline void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::compute_determinants()
+template<typename Surface_patch_index, typename Curve_index, typename ConcurrencyTag>
+inline void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index, ConcurrencyTag>::compute_determinants()
 {
-    double det_min = (std::numeric_limits<double>::max)();
-    unsigned nb_inverted = 0;
-    double conformal_energy_max = 0;
-
-    bool collapsed_area_detected = false;
     double min_trace = min_valid_edge_size * min_valid_edge_size;
 
-    #pragma omp parallel for reduction(min: det_min) reduction(+:nb_inverted) reduction(max: conformal_energy_max) reduction(||:collapsed_area_detected)
-    for (int iter_t = 0; iter_t < static_cast<int>(_tet_storage.size()); ++iter_t) {
-        unsigned t = static_cast<unsigned>(iter_t);
+    struct Reduction {
+        double det_min = (std::numeric_limits<double>::max)();
+        unsigned nb_inverted = 0;
+        double conformal_energy_max = 0;
+        bool collapsed_area_detected = false;
+
+        void join(Reduction const &other) {
+            det_min = (std::min)(det_min, other.det_min);
+            nb_inverted += other.nb_inverted;
+            conformal_energy_max = (std::max)(conformal_energy_max, other.conformal_energy_max);
+            collapsed_area_detected = collapsed_area_detected || other.collapsed_area_detected;
+        }
+    };
+
+    Reduction reduction = Mesh_smoothing_3_internal::reduce<ConcurrencyTag, Reduction>(0, _tet_storage.size(), [&](std::size_t t, Reduction& r) {
         Tet_storage const &tet = _tet_storage[t];
 
         Eigen::Matrix3d J = tet.compute_jacobian(_coords);
         _determinants[t] = J.determinant();
-        nb_inverted += _determinants[t] <= 0;
-        det_min = (std::min)(_determinants[t], det_min);
+        r.nb_inverted += _determinants[t] <= 0;
+        r.det_min = (std::min)(_determinants[t], r.det_min);
         double trace = J.squaredNorm();
-        collapsed_area_detected = collapsed_area_detected || (trace < min_trace);
+        r.collapsed_area_detected = r.collapsed_area_detected || (trace < min_trace);
 
         if (_determinants[t] <= 0) {
             _conformal_energies[t] = (std::numeric_limits<double>::max)();
-            conformal_energy_max = _conformal_energies[t];
-            continue;
+            r.conformal_energy_max = _conformal_energies[t];
+            return;
         }
         double power_trace = std::pow(trace, 3./2.);
         _conformal_energies[t] = power_trace / _determinants[t];
-        conformal_energy_max = (std::max)(_conformal_energies[t], conformal_energy_max);
+        r.conformal_energy_max = (std::max)(_conformal_energies[t], r.conformal_energy_max);
+    });
 
-    }
-    _det_min = det_min;
-    _nb_inverted = nb_inverted;
-    _conformal_energy_max = conformal_energy_max;
-    _collapsed_area_detected = collapsed_area_detected;
+    _det_min = reduction.det_min;
+    _nb_inverted = reduction.nb_inverted;
+    _conformal_energy_max = reduction.conformal_energy_max;
+    _collapsed_area_detected = reduction.collapsed_area_detected;
 }
 
-template<typename Surface_patch_index, typename Curve_index>
-Eigen::SparseMatrix<double> Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::compute_diffusion_matrix(double w, bool graph) {
-    unsigned n = 3 * nb_vertices();
+template<typename Surface_patch_index, typename Curve_index, typename ConcurrencyTag>
+Eigen::SparseMatrix<double> Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index, ConcurrencyTag>::compute_diffusion_matrix(double w, bool graph) {
+    unsigned n = 3 * static_cast<unsigned>(nb_vertices());
     double l = w / (1+w);
 
-#pragma omp parallel for
-    for (int iter_t = 0; iter_t < static_cast<int>(_tet_storage.size()); ++iter_t) {
-        Tet_storage &tet = _tet_storage[static_cast<unsigned>(iter_t)];
+    Mesh_smoothing_3_internal::for_each<ConcurrencyTag>(0, _tet_storage.size(), [&](std::size_t t) {
+        Tet_storage &tet = _tet_storage[t];
         Eigen::Matrix3d J = tet.compute_jacobian(_coords);
         Eigen::Matrix3d dfdJ = 2*J.transpose();
         for (unsigned v = 0; v < 4; ++v) {
             tet.vert_grad[v] = dfdJ * tet.ig[v];
         }
-    }
+    });
+
     Eigen::SparseMatrix<double> H(n,n);
     std::vector<Eigen::Triplet<double>> triplets;
     triplets.reserve(4*4*3*_tet_storage.size());
@@ -611,11 +630,9 @@ Eigen::SparseMatrix<double> Tetrahedral_mesh_smoother<Surface_patch_index, Curve
 }
 
 
-template<typename Surface_patch_index, typename Curve_index>
-inline void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::update_local_size() {
-#pragma omp parallel for
-    for (int iter_v = 0; iter_v < static_cast<int>(_vert2tet_corner.size());++iter_v) {
-        unsigned v = static_cast<unsigned>(iter_v);
+template<typename Surface_patch_index, typename Curve_index, typename ConcurrencyTag>
+inline void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index, ConcurrencyTag>::update_local_size() {
+    Mesh_smoothing_3_internal::for_each<ConcurrencyTag>(0, nb_vertices(), [&](std::size_t v) {
         // does geometric average on all edge of the vertex
         // pass to log to avoid double overflow with high number of multiplications
         double log_avg = 0.;
@@ -629,11 +646,11 @@ inline void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::update_
         double nbEdges = static_cast<double>(_vert2tet_corner[v].size()) * 3;
         log_avg /= nbEdges;
         _local_size[v] = std::pow(10., log_avg);
-    }
+    });
+
     double min_allowed_det = min_valid_edge_size * min_valid_edge_size * min_valid_edge_size;
-#pragma omp parallel for
-    for (int iter_t = 0; iter_t < static_cast<int>(_tet_storage.size()); ++iter_t) {
-        unsigned t = static_cast<unsigned>(iter_t);
+
+    Mesh_smoothing_3_internal::for_each<ConcurrencyTag>(0, _tet_storage.size(), [&](std::size_t t) {
         Tet_storage &tet = _tet_storage[t];
         double avg_edge_size = 1;
         for(unsigned i = 0; i < 4; ++i) {
@@ -642,18 +659,20 @@ inline void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::update_
         avg_edge_size = std::pow(avg_edge_size, 1./4.);
         tet.local_edge_size = avg_edge_size;
         tet.det_estimation = (std::max)(avg_edge_size * avg_edge_size * avg_edge_size, min_allowed_det);
-    }
+    });
 }
 
-template<typename Surface_patch_index, typename Curve_index>
-unsigned Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::evaluate_exact_predicates(Eigen::VectorXd const *x) {
-    unsigned invalid_tet = 0;
+template<typename Surface_patch_index, typename Curve_index, typename ConcurrencyTag>
+unsigned Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index, ConcurrencyTag>::evaluate_exact_predicates(Eigen::VectorXd const *x) {
 
     Eigen::VectorXd const & coords = x == nullptr ? _coords : *x;
 
-    #pragma omp parallel for reduction(+: invalid_tet)
-    for (int iter_t = 0; iter_t < static_cast<int>(_tet_storage.size()); ++iter_t) {
-        unsigned t = static_cast<unsigned>(iter_t);
+    struct Reduction {
+        unsigned invalid_tet = 0;
+        void join(Reduction const &other) { invalid_tet += other.invalid_tet; }
+    };
+
+    Reduction reduction = Mesh_smoothing_3_internal::reduce<ConcurrencyTag, Reduction>(0, _tet_storage.size(), [&](std::size_t t, Reduction &reduction) {
         Tet_storage const &tet = _tet_storage[t];
         bool exact_check = Math_functions::strictly_positive_tetrahedra({
             Math_functions::sub_line_vector(coords,tet.verts[0]),
@@ -661,16 +680,16 @@ unsigned Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::evaluate_e
             Math_functions::sub_line_vector(coords,tet.verts[2]),
             Math_functions::sub_line_vector(coords,tet.verts[3])
         });
-
-        invalid_tet += !exact_check;
         if (x == nullptr) _predicate_is_positive[t] = exact_check;
-    }
-    return invalid_tet;
+        if (!exact_check) ++reduction.invalid_tet;
+    });
+
+    return reduction.invalid_tet;
 }
 
 
-template<typename Surface_patch_index, typename Curve_index>
-bool Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::run_callback(OPTIMIZATION_TYPE opt_type, unsigned iter, LBFGS_status lbfgs_status, Eigen::VectorXd const *g) {
+template<typename Surface_patch_index, typename Curve_index, typename ConcurrencyTag>
+bool Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index, ConcurrencyTag>::run_callback(OPTIMIZATION_TYPE opt_type, unsigned iter, LBFGS_status lbfgs_status, Eigen::VectorXd const *g) {
     if (callback_function == nullptr) return false;
     if (callback_setting == DEBUG_CALLBACK_SETTING::NOTHING) return false;
     if (callback_setting == DEBUG_CALLBACK_SETTING::OUTER_ITER && lbfgs_status.enabled()) return false;
@@ -699,9 +718,7 @@ bool Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::run_callback(O
     _callback_status.nb_inverted = _nb_inverted;
     _callback_status.opt_parameter = opt_type == UNTANGLING ? _untangling_eps : (opt_type == STIFFENING ? _qis_tau : 0.);
 
-#pragma omp parallel for
-    for (int iter_v = 0; iter_v < static_cast<int>(_vert2tet_corner.size());++iter_v) {
-        unsigned v = static_cast<unsigned>(iter_v);
+    Mesh_smoothing_3_internal::for_each<ConcurrencyTag>(0, nb_vertices(), [&](std::size_t v) {
         _callback_vert_storage[v].lock[0] = _locks[3*v+0];
         _callback_vert_storage[v].lock[1] = _locks[3*v+1];
         _callback_vert_storage[v].lock[2] = _locks[3*v+2];
@@ -709,48 +726,52 @@ bool Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::run_callback(O
         _callback_vert_storage[v].smoothing_gradient = Math_functions::sub_line_vector(_callback_smoothing_gradient, v);
         _callback_vert_storage[v].boundary_gradient = Math_functions::sub_line_vector(_callback_boundary_gradient, v);
         if (g != nullptr) _callback_vert_storage[v].lbfgs_gradient = Math_functions::sub_line_vector(*g, v);
-    }
+    });
 
-#pragma omp parallel for
-    for (int iter_t = 0; iter_t < static_cast<int>(_tet_storage.size());++iter_t) {
-        unsigned t = static_cast<unsigned>(iter_t);
+    Mesh_smoothing_3_internal::for_each<ConcurrencyTag>(0, _tet_storage.size(), [&](std::size_t t) {
         _callback_tet_storage[t].energy_value = _tet_storage[t].fval;
         _callback_tet_storage[t].weight = _tet_storage[t].local_edge_size;
         _callback_tet_storage[t].det = _determinants[t];
-    }
+    });
+
     return callback_function(_callback_status, _callback_vert_storage, _callback_tet_storage);
 }
 
 
-template<typename Surface_patch_index, typename Curve_index>
-void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::gather_energy_gradient(Eigen::VectorXd &g) const {
-#pragma omp parallel for
-    for (int iter_v = 0; iter_v < static_cast<int>(_vert2tet_corner.size());++iter_v) {
-        unsigned v = static_cast<unsigned>(iter_v);
+template<typename Surface_patch_index, typename Curve_index, typename ConcurrencyTag>
+void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index, ConcurrencyTag>::gather_energy_gradient(Eigen::VectorXd &g) const {
+    Mesh_smoothing_3_internal::for_each<ConcurrencyTag>(0, nb_vertices(), [&](std::size_t v) {
         for (unsigned d = 0; d < 3; ++d) {
             if (_locks[3*v+d]) continue;
             for (unsigned tc : _vert2tet_corner[v]) {
                 g(3*v+d) += _tet_storage[tc/4].vert_grad[tc%4](d);
             }
         }
-    }
+    });
+
 }
 
 
-template<typename Surface_patch_index, typename Curve_index>
-inline void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::update_untangling_eps(double decrease_rate) {
+template<typename Surface_patch_index, typename Curve_index, typename ConcurrencyTag>
+inline void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index, ConcurrencyTag>::update_untangling_eps(double decrease_rate) {
     // mix of foldover and 1999 epsilons.
     if (_det_min > 0) {
         _untangling_eps = _NO_UNTANGLING_EPS;
         return;
     }
 
-    double weighted_det_min = (std::numeric_limits<double>::max)();
-    #pragma omp parallel for reduction(min: weighted_det_min)
-    for (int iter_t = 0; iter_t < static_cast<int>(_tet_storage.size()); ++iter_t) {
-        unsigned t = static_cast<unsigned>(iter_t);
-        weighted_det_min = (std::min)(weighted_det_min, _determinants[t] / _tet_storage[t].det_estimation);
-    }
+    struct Reduction {
+        double weighted_det_min = (std::numeric_limits<double>::max)();
+        void join(const Reduction& other) {
+            weighted_det_min = (std::min)(weighted_det_min, other.weighted_det_min);
+        }
+    };
+
+    auto reduction = Mesh_smoothing_3_internal::reduce<ConcurrencyTag, Reduction>(0, _tet_storage.size(), [&](std::size_t t, Reduction &r) {
+        r.weighted_det_min = (std::min)(r.weighted_det_min, _determinants[t] / _tet_storage[t].det_estimation);
+        return r;
+    });
+    double weighted_det_min = reduction.weighted_det_min;
 
     double _1999_eps = std::sqrt(1e-18 + 4*1e-2* weighted_det_min*weighted_det_min);
 
@@ -770,16 +791,21 @@ inline void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::update_
 
 }
 
-template<typename Surface_patch_index, typename Curve_index>
-inline double Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::mips_untangling_energy(Eigen::VectorXd const &x, Eigen::VectorXd *grad) {
-    double untangling_max_energy = 1.;
-    double F = 0;
+template<typename Surface_patch_index, typename Curve_index, typename ConcurrencyTag>
+inline double Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index, ConcurrencyTag>::mips_untangling_energy(Eigen::VectorXd const &x, Eigen::VectorXd *grad) {
 
-#pragma omp parallel for reduction(+:F) reduction(max: untangling_max_energy)
-    for (int iter_t = 0; iter_t < static_cast<int>(_tet_storage.size()); ++iter_t) {
-        unsigned t = static_cast<unsigned>(iter_t);
+    struct Reduction {
+        double untangling_max_energy = 1.;
+        double F = 0;
+        void join(const Reduction& other) {
+            untangling_max_energy = (std::max)(untangling_max_energy, other.untangling_max_energy);
+            F += other.F;
+        }
+    };
+
+    Reduction reduction = Mesh_smoothing_3_internal::reduce<ConcurrencyTag, Reduction>(0, _tet_storage.size(), [&](std::size_t t, Reduction& r) {
         Tet_storage &tet = _tet_storage[t];
-        if (tet.skip) continue;
+        if (tet.skip) return;
         double scaled_epsilon = tet.det_estimation*_untangling_eps;
         double weight = tet.local_edge_size;
 
@@ -794,11 +820,11 @@ inline double Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::mips_
         double f =  trace * cbrt_c1 * inv_c1; //f / std::pow(c1, 2./3.);
 
         tet.fval = f;
-        untangling_max_energy = (std::max)(untangling_max_energy, tet.fval);
+        r.untangling_max_energy = (std::max)(r.untangling_max_energy, tet.fval);
 
-        F +=  weight * f;
+        r.F +=  weight * f;
 
-        if (grad == nullptr) continue;
+        if (grad == nullptr) return;
 
         double c3 = Math_functions::chi_deriv(scaled_epsilon, det);
 
@@ -811,27 +837,33 @@ inline double Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::mips_
         for (unsigned v = 0; v < 4; ++v) {
             tet.vert_grad[v] = dfdJ * tet.ig[v];
         }
-    }
+    });
+
+
     if (grad != nullptr)
         gather_energy_gradient(*grad);
 
-    _untangling_max_energy = untangling_max_energy;
+    _untangling_max_energy = reduction.untangling_max_energy;
 
-    return F;
+    return reduction.F;
 }
 
 
 
-template<typename Surface_patch_index, typename Curve_index>
-inline double Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::power_mips_untangling_energy(Eigen::VectorXd const &x, Eigen::VectorXd *grad) {
-    double untangling_max_energy = 1.;
-    double F = 0;
+template<typename Surface_patch_index, typename Curve_index, typename ConcurrencyTag>
+inline double Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index, ConcurrencyTag>::power_mips_untangling_energy(Eigen::VectorXd const &x, Eigen::VectorXd *grad) {
+    struct Reduction {
+        double untangling_max_energy = 1.;
+        double F = 0;
+        void join(const Reduction& other) {
+            untangling_max_energy = (std::max)(untangling_max_energy, other.untangling_max_energy);
+            F += other.F;
+        }
+    };
 
-#pragma omp parallel for reduction(+:F) reduction(max: untangling_max_energy)
-    for (int iter_t = 0; iter_t < static_cast<int>(_tet_storage.size()); ++iter_t) {
-        unsigned t = static_cast<unsigned>(iter_t);
+    Reduction reduction = Mesh_smoothing_3_internal::reduce<ConcurrencyTag, Reduction>(0, _tet_storage.size(), [&](std::size_t t, Reduction& r) {
         Tet_storage &tet = _tet_storage[t];
-        if (tet.skip) continue;
+        if (tet.skip) return;
         double scaled_epsilon = tet.det_estimation*_untangling_eps;
         double weight = tet.local_edge_size;
 
@@ -846,11 +878,11 @@ inline double Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::power
         double f = pow_trace / c1;
 
         tet.fval = f;
-        untangling_max_energy = (std::max)(untangling_max_energy, tet.fval);
+        r.untangling_max_energy = (std::max)(r.untangling_max_energy, tet.fval);
 
-        F +=  weight * f;
+        r.F +=  weight * f;
 
-        if (grad == nullptr) continue;
+        if (grad == nullptr) return;
 
         double c2 = Math_functions::chi_deriv(scaled_epsilon, det);
 
@@ -863,27 +895,32 @@ inline double Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::power
         for (unsigned v = 0; v < 4; ++v) {
             tet.vert_grad[v] = dfdJ * tet.ig[v];
         }
-    }
+    });
+
     if (grad != nullptr)
         gather_energy_gradient(*grad);
 
-    _untangling_max_energy = untangling_max_energy;
+    _untangling_max_energy = reduction.untangling_max_energy;
 
-    return F;
+    return reduction.F;
 }
 
-template<typename Surface_patch_index, typename Curve_index>
-inline double Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::regularized_untangling_energy(Eigen::VectorXd const &x, Eigen::VectorXd *grad) {
-    double untangling_max_energy = 1.;
-    double F = 0;
-
+template<typename Surface_patch_index, typename Curve_index, typename ConcurrencyTag>
+inline double Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index, ConcurrencyTag>::regularized_untangling_energy(Eigen::VectorXd const &x, Eigen::VectorXd *grad) {
     double det_regularization_weight = 1e-3;
 
-#pragma omp parallel for reduction(+:F) reduction(max: untangling_max_energy)
-    for (int iter_t = 0; iter_t < static_cast<int>(_tet_storage.size()); ++iter_t) {
-        unsigned t = static_cast<unsigned>(iter_t);
+    struct Reduction {
+        double untangling_max_energy = 1.;
+        double F = 0;
+        void join(const Reduction& other) {
+            untangling_max_energy = (std::max)(untangling_max_energy, other.untangling_max_energy);
+            F += other.F;
+        }
+    };
+
+    Reduction reduction = Mesh_smoothing_3_internal::reduce<ConcurrencyTag, Reduction>(0, _tet_storage.size(), [&](std::size_t t, Reduction& r) {
         Tet_storage &tet = _tet_storage[t];
-        if (tet.skip) continue;
+        if (tet.skip) return;
         double delta = 1./tet.det_estimation;
         double scaled_epsilon = tet.det_estimation*_untangling_eps;
         double weight = tet.local_edge_size;
@@ -899,7 +936,7 @@ inline double Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::regul
         double f = pow_trace / c1;
 
         tet.fval = f;
-        untangling_max_energy = (std::max)(untangling_max_energy, tet.fval);
+        r.untangling_max_energy = (std::max)(r.untangling_max_energy, tet.fval);
 
         double d_g = delta * det;
         double c1_g = Math_functions::chi(_untangling_eps, d_g);
@@ -907,9 +944,9 @@ inline double Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::regul
 
         double g = (1+d_g*d_g) / c1_g;
 
-        F +=  weight * (f + det_regularization_weight * g);
+        r.F +=  weight * (f + det_regularization_weight * g);
 
-        if (grad == nullptr) continue;
+        if (grad == nullptr) return;
 
         double c2 = Math_functions::chi_deriv(scaled_epsilon, det);
         double c2_g = Math_functions::chi_deriv(_untangling_eps, d_g);
@@ -924,125 +961,84 @@ inline double Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::regul
         for (unsigned v = 0; v < 4; ++v) {
             tet.vert_grad[v] = dfdJ * tet.ig[v];
         }
-    }
+    });
     if (grad != nullptr)
         gather_energy_gradient(*grad);
 
-    _untangling_max_energy = untangling_max_energy;
+    _untangling_max_energy = reduction.untangling_max_energy;
 
-    return F;
+    return reduction.F;
 }
 
-template<typename Surface_patch_index, typename Curve_index>
-inline double Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::sym_dirichlet_untangling_energy(Eigen::VectorXd const &x, Eigen::VectorXd *grad) {
-    double untangling_max_energy = 1.;
-    double F = 0;
 
-#pragma omp parallel for reduction(+:F) reduction(max: untangling_max_energy)
-    for (int iter_t = 0; iter_t < static_cast<int>(_tet_storage.size()); ++iter_t) {
-        unsigned t = static_cast<unsigned>(iter_t);
-        Tet_storage &tet = _tet_storage[t];
-        if (tet.skip) continue;
-        double scaled_epsilon = tet.det_estimation*_untangling_eps;
-        double weight = tet.local_edge_size;
 
-        Eigen::Matrix3d J = tet.compute_jacobian(x);
-        double det = J.determinant();
-
-        double c1 = Math_functions::chi(scaled_epsilon, det);
-        double inv_c1 = 1./c1;
-        double cbrt_c1 = std::cbrt(c1);
-        double trace = J.squaredNorm();
-
-        double f =  trace * cbrt_c1 * inv_c1; //f / std::pow(c1, 2./3.);
-
-        tet.fval = f;
-        untangling_max_energy = (std::max)(untangling_max_energy, tet.fval);
-
-        F +=  weight * f;
-
-        if (grad == nullptr) continue;
-
-        double c3 = Math_functions::chi_deriv(scaled_epsilon, det);
-
-        Eigen::Matrix3d K = Math_functions::dual_basis(J);
-
-        Eigen::Matrix3d dfdJ = J * (weight * 2. * cbrt_c1 * inv_c1)
-                             - K * (weight * (2./3.) * f * c3 * inv_c1 );
-
-        dfdJ.transposeInPlace();
-        for (unsigned v = 0; v < 4; ++v) {
-            tet.vert_grad[v] = dfdJ * tet.ig[v];
+template<typename Surface_patch_index, typename Curve_index, typename ConcurrencyTag>
+inline double Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index, ConcurrencyTag>::laplacian_energy(Eigen::VectorXd const &x, Eigen::VectorXd *g) {
+    struct Reduction {
+        double F = 0;
+        void join(const Reduction& other) {
+            F += other.F;
         }
-    }
-    if (grad != nullptr)
-        gather_energy_gradient(*grad);
-
-    _untangling_max_energy = untangling_max_energy;
-
-    return F;
-}
-
-template<typename Surface_patch_index, typename Curve_index>
-inline double Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::laplacian_energy(Eigen::VectorXd const &x, Eigen::VectorXd *g) {
-    double F = 0;
-#pragma omp parallel for reduction(+:F)
-    for (int iter_t = 0; iter_t < static_cast<int>(_tet_storage.size()); ++iter_t) {
-        unsigned t = static_cast<unsigned>(iter_t);
+    };
+    Reduction reduction = Mesh_smoothing_3_internal::reduce<ConcurrencyTag, Reduction>(0, _tet_storage.size(), [&](std::size_t t, Reduction& r) {
         Tet_storage &tet = _tet_storage[t];
         Eigen::Matrix3d J = tet.compute_jacobian(x);
         double f = J.squaredNorm();
-        F += f;
+        r.F += f;
         tet.fval = f;
 
-        if (g == nullptr) continue;
+        if (g == nullptr) return;
 
         Eigen::Matrix3d dfdJ = 2*J.transpose();
         for (unsigned v = 0; v < 4; ++v) {
             tet.vert_grad[v] = dfdJ * tet.ig[v];
         }
-    }
+    });
     if (g != nullptr)
         gather_energy_gradient(*g);
 
-    return F;
+    return reduction.F;
 }
 
-template<typename Surface_patch_index, typename Curve_index>
-inline void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::update_qis_tau(double decrease_rate) {
+template<typename Surface_patch_index, typename Curve_index, typename ConcurrencyTag>
+inline void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index, ConcurrencyTag>::update_qis_tau(double decrease_rate) {
     double sigma = (std::max)(1.-decrease_rate, 1e-1);
     _qis_tau = _qis_tau + sigma*(1.-_qis_tau*_conformal_energy_max)/_conformal_energy_max;
 }
 
 
-template<typename Surface_patch_index, typename Curve_index>
-inline double Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::qis_energy(Eigen::VectorXd const &x, Eigen::VectorXd *g) {
-    double F = 0;
-    unsigned above_max_qual = 0;
-#pragma omp parallel for reduction(+:F, above_max_qual)
-    for (int iter_t = 0; iter_t < static_cast<int>(_tet_storage.size()); ++iter_t) {
-        unsigned t = static_cast<unsigned>(iter_t);
+template<typename Surface_patch_index, typename Curve_index, typename ConcurrencyTag>
+inline double Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index, ConcurrencyTag>::qis_energy(Eigen::VectorXd const &x, Eigen::VectorXd *g) {
+    struct Reduction {
+        double F = 0;
+        unsigned above_max_qual = 0;
+        void join(const Reduction& other) {
+            F += other.F;
+            above_max_qual += other.above_max_qual;
+        }
+    };
+    Reduction reduction = Mesh_smoothing_3_internal::reduce<ConcurrencyTag, Reduction>(0, _tet_storage.size(), [&](std::size_t t, Reduction& r) {
         Tet_storage &tet = _tet_storage[t];
 
         Eigen::Matrix3d J = tet.compute_jacobian(x);
         double det = J.determinant();
         if (det <= 0) {
-            ++above_max_qual;
-            continue;
+            ++r.above_max_qual;
+            return;
         }
         double trace = J.squaredNorm();
         double root_trace = std::sqrt(trace);
         double pow_trace = trace*root_trace; //std::pow(trace, 3. / 2.);
 
         double f = pow_trace / det;
-        above_max_qual += _qis_tau * f >= 1.;
-        if (above_max_qual) continue; // break not possible in parallel loop
+        r.above_max_qual += _qis_tau * f >= 1.;
+        if (r.above_max_qual) return;
 
         double denom = (1-_qis_tau*f);
         double qis = f / denom;
         tet.fval = qis;
-        F +=  tet.local_edge_size * qis;
-        if (g == nullptr) continue;
+        r.F +=  tet.local_edge_size * qis;
+        if (g == nullptr) return;
         Eigen::Matrix3d K = Math_functions::dual_basis(J);
         double dqis_dx = 1./(denom*denom);
         Eigen::Matrix3d dqis_dJ = J * (tet.local_edge_size * dqis_dx * 3. * root_trace / det) - K * (tet.local_edge_size * dqis_dx * f / det);
@@ -1050,8 +1046,8 @@ inline double Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::qis_e
         for (unsigned v = 0; v < 4; ++v) {
             tet.vert_grad[v] = dqis_dJ * tet.ig[v];
         }
-    }
-    if (above_max_qual > 0 || F > _QIS_INFINITE_ENERGY) {
+    });
+    if (reduction.above_max_qual > 0 || reduction.F > _QIS_INFINITE_ENERGY) {
         if (g != nullptr) g->setZero();
         return _QIS_INFINITE_ENERGY;
     }
@@ -1059,19 +1055,19 @@ inline double Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::qis_e
     if (g != nullptr)
         gather_energy_gradient(*g);
 
-    return F;
+    return reduction.F;
 }
 
 
-template<typename Surface_patch_index, typename Curve_index>
-inline bool Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::has_bnd_terms() const {
+template<typename Surface_patch_index, typename Curve_index, typename ConcurrencyTag>
+inline bool Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index, ConcurrencyTag>::has_bnd_terms() const {
     bool has_terms = !_bnd_poly.empty();
     bool has_query = _boundary_batch_mode ? (_boundary_batch_query != nullptr) : (_boundary_query != nullptr);
     return has_terms && has_query;
 }
 
-template<typename Surface_patch_index, typename Curve_index>
-inline void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::update_boundary_info(Eigen::VectorXd const &x, bool reset) {
+template<typename Surface_patch_index, typename Curve_index, typename ConcurrencyTag>
+inline void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index, ConcurrencyTag>::update_boundary_info(Eigen::VectorXd const &x, bool reset) {
     if (!has_bnd_terms()) return;
 
     auto update_poly_coord = [&](unsigned t) {
@@ -1082,23 +1078,20 @@ inline void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::update_
     };
 
     if (_boundary_batch_mode) {
-#pragma omp parallel for
-        for (int iter_t = 0; iter_t < static_cast<int>(_bnd_poly.size()); ++iter_t) {
-            update_poly_coord(static_cast<unsigned>(iter_t));
-        }
+        Mesh_smoothing_3_internal::for_each<ConcurrencyTag>(0, _bnd_poly.size(), [&](std::size_t t) {
+            update_poly_coord(t);
+        });
         _boundary_batch_query(_boundary_live_coords, _boundary_batch_ids, _boundary_batch_query_results);
     }
 
-#pragma omp parallel for
-    for (int iter_t = 0; iter_t < static_cast<int>(_bnd_poly.size()); ++iter_t) {
-        unsigned t = static_cast<unsigned>(iter_t);
+    Mesh_smoothing_3_internal::for_each<ConcurrencyTag>(0, _bnd_poly.size(), [&](std::size_t t) {
         Boundary_poly &poly = _bnd_poly[t];
         Eigen::Vector3d center = Eigen::Vector3d::Zero();
         for (unsigned v : poly.verts) {
             center += Math_functions::sub_col_vector(x, v);
         }
         center /= static_cast<double>(poly.verts.size());
-        if (!reset && (center - poly.prev_center).norm()<poly.max_drift) continue;
+        if (!reset && (center - poly.prev_center).norm()<poly.max_drift) return;
 
         poly.prev_center = center;
         poly.avg_edge_size = 0.;
@@ -1124,53 +1117,55 @@ inline void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::update_
             }
             poly.weight = 1./(std::max)(MAXIMUM_RELATIVE_DISTANCE_RE_WEIGHTING,max_poly_relative_dist);
         }
+    });
 
-    }
 }
 
-template<typename Surface_patch_index, typename Curve_index>
-inline double Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::boundary_energy(Eigen::VectorXd const &x, Eigen::VectorXd *g) {
+template<typename Surface_patch_index, typename Curve_index, typename ConcurrencyTag>
+inline double Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index, ConcurrencyTag>::boundary_energy(Eigen::VectorXd const &x, Eigen::VectorXd *g) {
     if (!has_bnd_terms()) return 0.;
-    double F = 0;
     double drift = boundary_weight/(ACCEPTED_LOCAL_VARIATION_FROM_BOUNDARY*ACCEPTED_LOCAL_VARIATION_FROM_BOUNDARY);
-#pragma omp parallel for reduction(+:F)
-    for (int iter_t = 0; iter_t < static_cast<int>(_bnd_poly.size()); ++iter_t) {
-        unsigned t = static_cast<unsigned>(iter_t);
+    struct Reduction {
+        double F = 0.;
+        void join(const Reduction& other) {
+            F += other.F;
+        }
+    };
+    Reduction reduction = Mesh_smoothing_3_internal::reduce<ConcurrencyTag, Reduction>(0, _bnd_poly.size(), [&](std::size_t t, Reduction& r) {
         Boundary_poly &poly = _bnd_poly[t];
+        if (poly.weight == 0.) return;
         for (unsigned tc = 0; tc < poly.verts.size(); ++tc) {
             double regul = poly.weight * drift/_local_size[poly.verts[tc]];
             Eigen::Vector3d pt = Math_functions::sub_col_vector(x, poly.verts[tc]);
             Eigen::Vector3d dn = pt-poly.pt;
             double dist = (dn.transpose() * poly.A * dn);
-            F += regul * dist;
+            r.F += regul * dist;
             if (g == nullptr) continue;
             poly.vert_grad[tc] = regul * (2 * poly.A *dn);
         }
-    }
+    });
     if (g != nullptr) {
-#pragma omp parallel for
-        for (int i = 0; i < static_cast<int>((*_vert_and_face_corners).size());++i) {
-            unsigned v = (*_vert_and_face_corners)[static_cast<unsigned>(i)].first;
+        Mesh_smoothing_3_internal::for_each<ConcurrencyTag>(0, _vert_and_face_corners->size(), [&](std::size_t i) {
+            unsigned v = (*_vert_and_face_corners)[i].first;
             for (unsigned d = 0; d < 3; ++d) {
                 if (_locks[3*v+d]) continue;
-                for (auto [t, tc] : (*_vert_and_face_corners)[static_cast<unsigned>(i)].second) {
+                for (auto [t, tc] : (*_vert_and_face_corners)[i].second) {
                     (*g)(3*v+d) += _bnd_poly[t].vert_grad[tc](d);
                 }
             }
-        }
+        });
     }
-
-    return F;
+    return reduction.F;
 }
 
 
-template<typename Surface_patch_index, typename Curve_index>
-inline bool Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::has_curves_and_points_terms() const {
+template<typename Surface_patch_index, typename Curve_index, typename ConcurrencyTag>
+inline bool Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index, ConcurrencyTag>::has_curves_and_points_terms() const {
     return !_edge_data.empty() || !_point_prev_target_weight.empty();
 }
 
-template<typename Surface_patch_index, typename Curve_index>
-inline void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::update_curves_and_points_info(Eigen::VectorXd const &x, bool reset) {
+template<typename Surface_patch_index, typename Curve_index, typename ConcurrencyTag>
+inline void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index, ConcurrencyTag>::update_curves_and_points_info(Eigen::VectorXd const &x, bool reset) {
    if (!has_curves_and_points_terms()) return;
 
 
@@ -1218,8 +1213,8 @@ inline void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::update_
     }
 }
 
-template<typename Surface_patch_index, typename Curve_index>
-inline double Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::curves_and_points_energies(Eigen::VectorXd const &x, Eigen::VectorXd *g) {
+template<typename Surface_patch_index, typename Curve_index, typename ConcurrencyTag>
+inline double Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index, ConcurrencyTag>::curves_and_points_energies(Eigen::VectorXd const &x, Eigen::VectorXd *g) {
     if (!has_curves_and_points_terms()) return 0.;
     double F = 0;
     double drift = boundary_weight/(ACCEPTED_LOCAL_VARIATION_FROM_BOUNDARY*ACCEPTED_LOCAL_VARIATION_FROM_BOUNDARY);
@@ -1261,13 +1256,26 @@ inline double Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::curve
     return F;
 }
 
-template<typename Surface_patch_index, typename Curve_index>
-void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::run_laplacian_gradient_descent(unsigned max_number_iter) {
+template<typename Surface_patch_index, typename Curve_index, typename ConcurrencyTag>
+void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index, ConcurrencyTag>::run_laplacian_gradient_descent(unsigned max_number_iter) {
     if (verbose) std::cout << "==== Tetrahedral_mesh_smoother  ====" << "\n";
     if (verbose) std::cout << "----   running laplacian smoothing    ----" << "\n";
     if (verbose) std::cout << "Nb of optimization variables (vertices x3): " << _coords.size()  << std::endl;
     if (verbose) std::cout << "Nb of energy terms (tetrahedra): " << _tet_storage.size() << std::endl;
-    if (verbose) std::cout << "Nb of used OpenMP core: " << Eigen::nbThreads() << std::endl;
+    if (verbose) std::cout << "Nb of used cores for Eigen: " << Eigen::nbThreads() << std::endl;
+    if constexpr(!ConcurrencyTag::is_parallel) {
+        if (verbose) std::cout << "Sequential mode" << std::endl;
+    }
+    else {
+        if (verbose) std::cout << "Parallel mode: " << std::endl;
+#ifdef CGAL_LINKED_WITH_TBB
+        if (verbose) std::cout << "- TBB enabled." << std::endl;
+#endif
+#if defined(_OPENMP) && _OPENMP >= 201307
+        if (verbose) std::cout << "- OpenMP enabled." << std::endl;
+#endif
+    }
+
     if (verbose) std::cout << "Nb iterations: " << max_number_iter << std::endl;
     Time_log logging("Tetrahedral_mesh_smoother:: laplacian");
     if (verbose && has_bnd_terms()) std::cout << "WARNING: Laplacian run ignores boundaries"  << std::endl;
@@ -1298,11 +1306,11 @@ void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::run_laplacian_
     if (verbose) logging.log_total_time();
 }
 
-template<typename Surface_patch_index, typename Curve_index>
-inline bool Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::run_untangling(unsigned max_number_iter) {
+template<typename Surface_patch_index, typename Curve_index, typename ConcurrencyTag>
+inline bool Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index, ConcurrencyTag>::run_untangling(unsigned max_number_iter) {
     if (verbose) std::cout << "==== Tetrahedral_mesh_smoother untangling ====" << "\n";
     if (_coords.size() == 0 || _tet_storage.empty()) {
-        std::cout << "No variables to optimize." << std::endl;
+        if (verbose) std::cout << "No variables to optimize." << std::endl;
         return true;
     }
 
@@ -1317,7 +1325,29 @@ inline bool Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::run_unt
     update_curves_and_points_info(_coords, true);
     if (verbose) std::cout << "Nb of optimization variables (vertices x3): " << _coords.size()  << std::endl;
     if (verbose) std::cout << "Nb of energy terms (tetrahedra): " << _tet_storage.size() << std::endl;
-    if (verbose) std::cout << "Nb of used OpenMP core: " << Eigen::nbThreads( ) << std::endl;
+    if (verbose) std::cout << "Nb of used cores for Eigen: " << Eigen::nbThreads() << std::endl;
+    if constexpr(!ConcurrencyTag::is_parallel) {
+        if (verbose) std::cout << "Sequential mode" << std::endl;
+    }
+    else {
+        if (verbose) std::cout << "Parallel mode: " << std::endl;
+#ifdef CGAL_LINKED_WITH_TBB
+        if (verbose) std::cout << "- TBB enabled." << std::endl;
+#endif
+#if defined(_OPENMP) && _OPENMP >= 201307
+        if (verbose) std::cout << "- OpenMP enabled." << std::endl;
+#endif
+    }
+
+    if (exact_predicate_status) {
+        unsigned curr_invalid = evaluate_exact_predicates();
+        if (verbose) std::cout << "Exact predicate check: " << curr_invalid << " invalid tetrahedra" << std::endl;
+        if (curr_invalid != 0) {
+            exact_predicate_linesearch_enforcement = false; // would not move otherwise
+            exact_predicate_optimization_check = false; // would be way too talkative
+        }
+        _predicates_nb_invalid_steps = 0;
+    }
 
     _NO_UNTANGLING_EPS = 1e-12;
     _untangling_ref_eps = 1e-1;
@@ -1333,15 +1363,7 @@ inline bool Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::run_unt
     if (verbose && has_curves_and_points_terms()) std::cout << "Curves and point energy: " << curves_and_points_energies(_coords)  << std::endl;
 
 
-    if (exact_predicate_status) {
-        unsigned curr_invalid = evaluate_exact_predicates();
-        if (verbose) std::cout << "Exact predicate check: " << curr_invalid << " invalid tetrahedra" << std::endl;
-        if (curr_invalid != 0) {
-            exact_predicate_linesearch_enforcement = false; // would not move otherwise
-            exact_predicate_optimization_check = false; // would way too talkative
-        }
-        _predicates_nb_invalid_steps = 0;
-    }
+
 
     if (run_callback(UNTANGLING, 0)) {
         if (verbose) std::cout << "Early callback stop. Returning false." << std::endl;
@@ -1374,7 +1396,7 @@ inline bool Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::run_unt
         if (!laplacian_precond) return d;
         if (verbose) logging.restart();
         Eigen::VectorXd md = linear_solver.solve(d);
-        for (unsigned i = 0; i < x.size(); ++i) {
+        for (unsigned i = 0; i < static_cast<unsigned>(x.size()); ++i) {
             if (_locks[i]) md[i] = 0;
         }
         double scale_back = 1.;
@@ -1390,12 +1412,15 @@ inline bool Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::run_unt
         return md;
     };
 
+    if (smoother_status) smoother_status->return_code = CGAL::Mesh_smoothing_3::Smoothing_return_code::MAX_STAGES_REACHED; // default if no other stopping criteria is met
+    if (smoother_status) smoother_status->add_time(true);
 
     bool prev_res = false;
     for (unsigned iter = 0; iter < max_number_iter; ++iter) {
         if (verbose) std::cout << "Optimization iteration #" << iter << "\n";
         if (verbose) std::cout << "    curr eps: " << _untangling_eps << std::endl;
         ++number_of_outer_iter;
+        if (smoother_status) ++smoother_status->nb_stages;
 
         double e_prev = untangling_energy(_coords);
         double b_prev = boundary_energy(_coords);
@@ -1411,6 +1436,14 @@ inline bool Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::run_unt
         });
         opt._call_back = [&](Eigen::VectorXd const & x, Eigen::VectorXd const & g,double f,double step,unsigned bfgs_iter,unsigned nbEval) {
             bool stop_required = run_callback(UNTANGLING, iter, {bfgs_iter, step, nbEval}, &g);
+
+            if (smoother_status) smoother_status->add_time();
+            if (smoother_status) ++smoother_status->nb_vertex_updates;
+            if (smoother_status) smoother_status->nb_metric_evaluations += nbEval;
+
+            if (time_limit > 0 && smoother_status && smoother_status->total_time > time_limit) stop_required = true;
+            if (max_nb_metric_evaluations > 0 && smoother_status && smoother_status->nb_metric_evaluations > static_cast<unsigned>(max_nb_metric_evaluations)) stop_required = true;
+
             bool significant_step = false;
             if (exact_predicate_optimization_check) {
                 unsigned curr_invalid = evaluate_exact_predicates();
@@ -1446,6 +1479,17 @@ inline bool Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::run_unt
         if (verbose && has_curves_and_points_terms()) std::cout << "    Curves&Points: " << e_curve_points_prev << " -> " << e_curve_points << std::endl;;
         if (verbose) std::cout << "    Status: " << opt.get_message() << std::endl;
 
+        if (time_limit > 0 && smoother_status && smoother_status->total_time > time_limit) {
+            if (verbose) std::cout << "Time limit reached, stopping." << " ( " << smoother_status->total_time << "s / " << time_limit << "s )" << std::endl;
+            smoother_status->return_code = CGAL::Mesh_smoothing_3::Smoothing_return_code::TIME_LIMIT_REACHED;
+            break;
+        }
+        if (max_nb_metric_evaluations > 0 && smoother_status && smoother_status->nb_metric_evaluations > static_cast<unsigned>(max_nb_metric_evaluations)) {
+            if (verbose) std::cout << "Max number of metric evaluations reached, stopping." << " ( " << smoother_status->nb_metric_evaluations << " / " << max_nb_metric_evaluations << " )" << std::endl;
+            smoother_status->return_code = CGAL::Mesh_smoothing_3::Smoothing_return_code::MAX_NUMBER_OF_METRIC_EVALUATIONS_REACHED;
+            break;
+        }
+
         double improvement_ratio = e/e_prev;
         if (iter == 0) {
             // reseting the eps after the first iter to account for degenerated configurations
@@ -1471,11 +1515,13 @@ inline bool Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::run_unt
         }
 
         if (run_callback(UNTANGLING, iter+1)) {
+            if (smoother_status) smoother_status->return_code = CGAL::Mesh_smoothing_3::Smoothing_return_code::USER_ABORT;
             if (verbose) std::cout << "Callback required stop, breaking." << std::endl;
             break;
         }
 
         if (prev_res && res && opt_res) {
+            if (smoother_status) smoother_status->return_code = CGAL::Mesh_smoothing_3::Smoothing_return_code::CONVERGENCE_REACHED;
             if (verbose) std::cout << "Optimization converged and no tangled elements." << std::endl;
             break;
         };
@@ -1483,13 +1529,14 @@ inline bool Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::run_unt
     }
     if (verbose) logging.log_total_time();
 
+    if (smoother_status) smoother_status->add_time();
     return res;
 }
 
 
 // TODO need update for curve and point targets
-template<typename Surface_patch_index, typename Curve_index>
-inline bool Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::run_quality_maximization(unsigned max_number_iter) {
+template<typename Surface_patch_index, typename Curve_index, typename ConcurrencyTag>
+inline bool Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index, ConcurrencyTag>::run_quality_maximization(unsigned max_number_iter) {
     if (verbose) std::cout << "==== Tetrahedral_mesh_smoother quality maximization ====" << "\n";
     if (_coords.size() == 0 || _tet_storage.empty()) {
         if (verbose) std::cout << "No variables to optimize." << std::endl;
@@ -1499,7 +1546,7 @@ inline bool Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::run_qua
     number_of_lbfgs_iter = 0;
 
     Time_log logging("Tetrahedral_mesh_smoother");
-    if (_det_min <= 0) { 
+    if (_det_min <= 0) {
         {
             CGAL::IO::Color_stream_guard bright_red(std::cout, CGAL::IO::Ansi_color::BrightRed);
             std::cout << "Inverted elements detected, Tetrahedral_mesh_smoother will first try to untangle them." << std::endl;

@@ -16,57 +16,73 @@
 #include <CGAL/license/Mesh_smoothing_3.h>
 
 #include <CGAL/Mesh_smoothing_3/internal/utils/math_functions.h>
+#include <CGAL/Mesh_smoothing_3/internal/utils/hilbert_sort.h>
 
 namespace CGAL {
 
 namespace Mesh_smoothing_3 {
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::Mesh_smoother(TetrahedralMesh &mesh, BoundaryMesh const &boundary, EdgeNetwork const &edge_network)
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::Mesh_smoother(TetrahedralMesh &mesh, BoundaryMesh const &boundary, EdgeNetwork const &edge_network)
 : _mesh(mesh)
 , _boundary(boundary)
 , _edge_network(edge_network)
 {}
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::set_locked_boundary(bool locked) {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::set_locked_boundary(bool locked) {
     _lock_boundary = locked;
 }
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::set_verbose(bool verbose) {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::set_verbose(bool verbose) {
     _verbose = verbose;
 }
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::set_max_number_of_iteration(unsigned number_of_iterations) {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::set_max_number_of_iteration(unsigned number_of_iterations) {
     _max_number_of_iteration = number_of_iterations;
 }
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork> // necessay
-void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::set_optimization_mode(Parameters::OPTIMIZATION_MODE mode) {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag> // necessay
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::set_optimization_mode(Parameters::OPTIMIZATION_MODE mode) {
     _optimization_mode = mode;
 }
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::set_predicates_mode(Parameters::PREDICATES_MODE mode) {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::set_predicates_mode(Parameters::PREDICATES_MODE mode) {
     _predicates_mode = mode;
 }
 
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::set_maximum_running_time(double time_limit) {
+    _time_limit = time_limit;
+}
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::set_minimum_valid_edge_size(double val) {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::set_maximum_number_of_metric_evaluations(unsigned max_nb_metric_evaluations) {
+    _max_nb_metric_evaluations = max_nb_metric_evaluations;
+}
+
+
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::set_minimum_valid_edge_size(double val) {
     _min_valid_edge_size = val;
 }
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::set_boundary_weight(double val) {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::set_perform_hilbert_sort(bool perform) {
+    _perform_hilbert_sort = perform;
+}
+
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::set_boundary_weight(double val) {
     _boundary_weight = val;
 }
 
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::set_boundary_weight(Parameters::BOUNDARY_WEIGHTING_MODE mode) {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::set_boundary_weight(Parameters::BOUNDARY_WEIGHTING_MODE mode) {
     switch (mode) {
         case Parameters::DEFAULT:
             _boundary_weight = 1;
@@ -80,126 +96,126 @@ void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::set_boundary_wei
     }
 }
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-unsigned Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::get_total_number_of_lbfgs_iterations() const {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+unsigned Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::get_total_number_of_lbfgs_iterations() const {
     return _nb_lbfgs_iterations;
 }
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-unsigned Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::get_number_of_invalid_steps_measured_by_predicates() const {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+unsigned Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::get_number_of_invalid_steps_measured_by_predicates() const {
     return _nb_predicates_invalid_steps;
 }
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::set_vertex_lock(Vertex_descriptor vertex_descriptor, bool locked) {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::set_vertex_lock(Vertex_descriptor vertex_descriptor, bool locked) {
     auto res = _user_locks.emplace(vertex_descriptor, std::array<bool, 3>{false, false, false});
     (*res.first).second = {locked, locked, locked};
 }
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::set_vertex_dim_lock(Vertex_descriptor vertex_descriptor, unsigned dimension, bool locked) {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::set_vertex_dim_lock(Vertex_descriptor vertex_descriptor, unsigned dimension, bool locked) {
     assert(dimension < 3);
     auto res = _user_locks.emplace(vertex_descriptor, std::array<bool, 3>{false, false, false});
     (*res.first).second[dimension] = locked;
 }
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::set_vertices_dim_locks(Vertex_descriptor_map<std::array<bool, 3>> const &vertex_dimension_locks)  {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::set_vertices_dim_locks(Vertex_descriptor_map<std::array<bool, 3>> const &vertex_dimension_locks)  {
     _user_locks = vertex_dimension_locks;
 }
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::clear_locks()  {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::clear_locks()  {
     _user_locks.clear();
 }
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::set_boundary_query(Boundary_point_query boundary_query) {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::set_boundary_query(Boundary_point_query boundary_query) {
     _lock_boundary = false;
     _boundary_query_type = POINT_QUERY;
     _boundary_point_query = boundary_query;
 }
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::set_boundary_query(Boundary_polygon_query boundary_query) {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::set_boundary_query(Boundary_polygon_query boundary_query) {
     _lock_boundary = false;
     _boundary_query_type = ELEMENT_QUERY;
     _boundary_polygon_query = boundary_query;
 }
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::set_boundary_query(Boundary_point_batch_query boundary_query) {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::set_boundary_query(Boundary_point_batch_query boundary_query) {
     _lock_boundary = false;
     _boundary_query_type = BATCH_POINT_QUERY;
     _boundary_point_batch_query = boundary_query;
 }
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::set_boundary_query(Boundary_polygon_batch_query boundary_query) {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::set_boundary_query(Boundary_polygon_batch_query boundary_query) {
     _lock_boundary = false;
     _boundary_query_type = BATCH_ELEMENT_QUERY;
     _boundary_polygon_batch_query = boundary_query;
 }
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::set_curves_query(Curve_point_query curve_query) {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::set_curves_query(Curve_point_query curve_query) {
     _lock_boundary = false;
     _curve_query_type = POINT_QUERY;
     _curve_point_query = curve_query;
 }
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::set_curves_query(Curve_segment_query curve_query) {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::set_curves_query(Curve_segment_query curve_query) {
     _lock_boundary = false;
     _curve_query_type = ELEMENT_QUERY;
     _curve_segment_query = curve_query;
 }
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::set_curves_query(Curve_point_batch_query curve_query) {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::set_curves_query(Curve_point_batch_query curve_query) {
     _lock_boundary = false;
     _curve_query_type = BATCH_POINT_QUERY;
     _curve_point_batch_query = curve_query;
 }
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::set_curves_query(Curve_segment_batch_query curve_query) {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::set_curves_query(Curve_segment_batch_query curve_query) {
     _lock_boundary = false;
     _curve_query_type = BATCH_ELEMENT_QUERY;
     _curve_segment_batch_query = curve_query;
 }
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::set_vertex_target_position(Vertex_descriptor v, Point_3 const &target_position, double weight) {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::set_vertex_target_position(Vertex_descriptor v, Point_3 const &target_position, double weight) {
     _vertex_target_positions.push_back({v, target_position, weight});
 }
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::set_vertex_target_positions(std::vector<std::tuple<Vertex_descriptor, Point_3, double>> const &target_positions) {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::set_vertex_target_positions(std::vector<std::tuple<Vertex_descriptor, Point_3, double>> const &target_positions) {
     _vertex_target_positions = target_positions;
 }
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::clear_vertex_target_positions() {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::clear_vertex_target_positions() {
     _vertex_target_positions.clear();
 }
 
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-bool Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::is_vert_locked(Vertex_descriptor Vertex_descriptor) const {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+bool Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::is_vert_locked(Vertex_descriptor Vertex_descriptor) const {
     auto iter = _user_locks.find(Vertex_descriptor);
     if (iter == _user_locks.end()) return false;
     return (*iter).second[0] && (*iter).second[1] && (*iter).second[2];
 }
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::set_update_validator(Update_validator func) {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::set_update_validator(Update_validator func) {
     _update_validator = func;
 }
 
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::check_refs() {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::check_refs() {
     // when is it that the input tetrahedra is wrong, or is it just tangled?
     // I didn't find a good way to sanitize the inputs because of the variety of input garbage :(
 
@@ -221,8 +237,8 @@ void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::check_refs() {
     // }
 }
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::clear_internal_data() {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::clear_internal_data() {
     _compressed_coords.resize(0);
     _compressed_locks.clear();
     _vertex_original_to_compressed.clear();
@@ -246,8 +262,8 @@ void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::clear_internal_d
     _current_coords_to_check.clear();
 }
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::create_compress_sorted_data() {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::create_compress_sorted_data() {
     clear_internal_data();
     if (_verbose) std::cout << "Mesh_smoother: copying and compressing data " << std::endl;
     std::size_t nb_points = 0;
@@ -272,6 +288,9 @@ void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::create_compress_
         }
         return (*res.first).second;
     };
+
+    // initialize volume
+
     _tetrahedra.reserve(_mesh.nb_cells());
     _tetrahedron_refs.reserve(_mesh.nb_cells());
     for (auto cell : _mesh.cell_range()) {
@@ -300,7 +319,40 @@ void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::create_compress_
 
     _tetrahedra.shrink_to_fit();
     _tetrahedron_refs.shrink_to_fit();
-    _compressed_coords = Eigen::Map<Eigen::VectorXd>(temp_coordinates_storage.data(), static_cast<Eigen::Index>(temp_coordinates_storage.size()));
+
+    if (_perform_hilbert_sort) {
+        Mesh_smoothing_3_internal::Mesh_permutation permutation = Mesh_smoothing_3_internal::hilbert_sort_mesh(temp_coordinates_storage, _tetrahedra);
+
+        auto tmp_nb_tet_on_verts = nb_tet_on_verts;
+        auto tmp_compressed_locks = _compressed_locks;
+        for (unsigned v = 0; v < nb_points; ++v) {
+            unsigned old_v = static_cast<unsigned>(permutation.vertex_new_to_old[v]);
+            tmp_nb_tet_on_verts[v] = nb_tet_on_verts[old_v];
+            tmp_compressed_locks[3*v+0] = _compressed_locks[3*old_v+0];
+            tmp_compressed_locks[3*v+1] = _compressed_locks[3*old_v+1];
+            tmp_compressed_locks[3*v+2] = _compressed_locks[3*old_v+2];
+        }
+        nb_tet_on_verts.swap(tmp_nb_tet_on_verts);
+        _compressed_locks.swap(tmp_compressed_locks);
+
+        for (auto &[handle, v] : _vertex_original_to_compressed) {
+            v = static_cast<unsigned>(permutation.vertex_old_to_new[v]);
+        }
+
+        auto tmp_tetrahedra_refs = _tetrahedron_refs;
+        for (unsigned new_i = 0; new_i < _tetrahedra.size(); ++new_i) {
+            tmp_tetrahedra_refs[new_i] = _tetrahedron_refs[permutation.tet_new_to_old[new_i]];
+
+        }
+        _tetrahedron_refs.swap(tmp_tetrahedra_refs);
+
+        for (auto &[handle, c] : _cell_original_to_compressed) {
+            c = static_cast<unsigned>(permutation.tet_old_to_new[c]);
+        }
+
+    }
+
+
 
     // computing vertex -> tet data structure
     std::vector<unsigned> curr_id(nb_points,0);
@@ -314,8 +366,61 @@ void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::create_compress_
             _vert2tet_corner[v][curr_id[v]++] = 4*t+i;
         }
     }
-    initialize_boundary();
-    initialize_curve_network();
+
+    // initialize boundary
+
+    std::vector<unsigned> currFace(10);
+    _bnd_faces.reserve(_boundary.nb_faces());
+    _face_surface_id.reserve(_boundary.nb_faces());
+    std::unordered_map<unsigned, std::vector<std::array<unsigned, 2>>> vert2faces; // todo: maybe use a map from boost
+    for (auto face : _boundary.face_range()) {
+        bool hasUnlocked = false;
+        for (auto vertex_descriptor : _boundary.face_vertices(face)) {
+            if (!is_vert_locked(vertex_descriptor)) {
+                hasUnlocked = true;
+                break;
+            }
+        }
+        if (!hasUnlocked) continue;
+        currFace.clear();
+        for (auto vertex_descriptor : _boundary.face_vertices(face)) {
+            currFace.push_back(get_compressed_point_id(vertex_descriptor));
+        }
+        for (unsigned i = 0; i < currFace.size(); ++i) {
+            if (_lock_boundary) {
+                for (unsigned d = 0; d < 3; ++d) {
+                    _compressed_locks[3*currFace[i]+d] = true;
+                }
+            }
+            std::array<unsigned, 2> location_pair = {static_cast<unsigned>(_bnd_faces.size()), i};
+            auto res = vert2faces.emplace(currFace[i], std::vector<std::array<unsigned, 2>>{location_pair});
+            if (!res.second) (*res.first).second.push_back(location_pair);
+        }
+        _bnd_faces.push_back(currFace);
+        _face_surface_id.push_back(_boundary.patch_id(face));
+    }
+    // not ordered, do a sort? then I lose memory alignment? check if becomes bottleneck
+    _vert_and_face_corners.assign(vert2faces.begin(), vert2faces.end());
+
+
+    // initialize curve network
+
+    _curve_edges.reserve(_edge_network.nb_edges());
+    _curve_ids.reserve(_edge_network.nb_edges());
+    for (auto edge : _edge_network.edge_range()) {
+        Vertex_descriptor v0 = _edge_network.edge_vertex(edge, 0);
+        Vertex_descriptor v1 = _edge_network.edge_vertex(edge, 1);
+        if (is_vert_locked(v0) && is_vert_locked(v1)) continue;
+        _curve_edges.push_back({get_compressed_point_id(v0), get_compressed_point_id(v1)});
+        _curve_ids.push_back(_edge_network.curve_id(edge));
+    }
+
+
+
+    // initialize rest of data
+    _point_targets.reserve(_vertex_target_positions.size());
+
+    _compressed_coords = Eigen::Map<Eigen::VectorXd>(temp_coordinates_storage.data(), static_cast<Eigen::Index>(temp_coordinates_storage.size()));
 
     if (_update_validator != nullptr) {
         _current_coords_to_check.reserve(_mesh.nb_vertices());
@@ -325,8 +430,8 @@ void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::create_compress_
     }
 }
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::initialize_boundary() {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::initialize_boundary() {
     std::vector<unsigned> currFace;
     _bnd_faces.reserve(_boundary.nb_faces());
     _face_surface_id.reserve(_boundary.nb_faces());
@@ -357,8 +462,8 @@ void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::initialize_bound
     _vert_and_face_corners.assign(vert2faces.begin(), vert2faces.end());
 }
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::initialize_curve_network() {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::initialize_curve_network() {
     std::vector<unsigned> currFace;
     _curve_edges.reserve(_edge_network.nb_edges());
     _curve_ids.reserve(_edge_network.nb_edges());
@@ -383,8 +488,8 @@ void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::initialize_curve
     _point_targets.reserve(_vertex_target_positions.size());
 }
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::initialise_point_targets() {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::initialise_point_targets() {
     for (auto [v, target, weight] : _vertex_target_positions) {
         auto iterator = _vertex_original_to_compressed.find(static_cast<Vertex_descriptor>(v));
         if (iterator == _vertex_original_to_compressed.end()) continue;
@@ -392,8 +497,8 @@ void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::initialise_point
     }
 }
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::rescale_geometry() {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::rescale_geometry() {
     if (_compressed_coords.size() == 0) return;
     std::size_t nb_vertices = static_cast<std::size_t>(_compressed_coords.size()) / 3;
     Eigen::Vector3d mini(_compressed_coords[0], _compressed_coords[1], _compressed_coords[2]);
@@ -422,23 +527,24 @@ void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::rescale_geometry
     }
 }
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::update_mesh_coordinates() {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::update_mesh_coordinates() {
     for (auto [vertex_descriptor, compressed_id] : _vertex_original_to_compressed) {
+        if (_compressed_locks[3*compressed_id] && _compressed_locks[3*compressed_id+1] && _compressed_locks[3*compressed_id+2]) continue;
         Eigen::Vector3d pt = Mesh_smoothing_3_internal::Math_functions::sub_col_vector(_compressed_coords, compressed_id);
         _mesh. set_vertex_coordinates(vertex_descriptor, convert_to_user(pt));
     }
 }
 
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::set_callback_function(Callback_function callback_function, Callback_setting setting) {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::set_callback_function(Callback_function callback_function, Callback_setting setting) {
     _callback_function = callback_function;
     _callback_setting = setting;
 }
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::initialize_callback() {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::initialize_callback() {
     if (_callback_initialized) return;
     _callback_vertex_map_data.reserve(_vertex_original_to_compressed.size());
     _callback_cell_map_data.reserve(_cell_original_to_compressed.size());
@@ -453,8 +559,8 @@ void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::initialize_callb
     _callback_initialized = true;
 }
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-bool Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::run_callback(Iteration_status const &status, std::vector<Vertex_status> const &vertex_status, std::vector<Cell_status> const &cell_status) {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+bool Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::run_callback(Iteration_status const &status, std::vector<Vertex_status> const &vertex_status, std::vector<Cell_status> const &cell_status) {
     initialize_callback();
     update_mesh_coordinates();
     _callback_status = status;
@@ -468,8 +574,8 @@ bool Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::run_callback(Ite
     return _callback_function(_callback_status, _callback_vertex_map_data, _callback_cell_map_data);
 }
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::initialise_boundary_query(Tetrahedral_mesh_smoother &smoother) {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::initialise_boundary_query(Tetrahedral_mesh_smoother &smoother) {
     switch (_boundary_query_type) {
     case NONE:
         smoother.set_boundary_with_singular_query(
@@ -536,9 +642,7 @@ void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::initialise_bound
                     _boundary_batch_info_radii.resize(coords.size());
                     _boundary_batch_planes.resize(coords.size());
                 }
-#pragma omp parallel for
-                for (int iter_t = 0; iter_t < static_cast<int>(coords.size()); ++iter_t) {
-                    unsigned uiter = static_cast<unsigned>(iter_t);
+                Mesh_smoothing_3_internal::for_each<ConcurrencyTag>(0, coords.size(), [&](std::size_t uiter) {
                     Eigen::Vector3d center = Eigen::Vector3d::Zero();
                     for (auto const &coord : coords[uiter]) {
                         center += coord;
@@ -552,18 +656,17 @@ void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::initialise_bound
                     radius /= _scale;
                     _boundary_batch_info_points[uiter] = convert_to_user(center);
                     _boundary_batch_info_radii[uiter] = radius;
-                }
+                });
 
                 _boundary_point_batch_query(_boundary_batch_info_points, surface_ids, _boundary_batch_info_radii, _boundary_batch_planes);
 
-#pragma omp parallel for
-                for (int iter_t = 0; iter_t < static_cast<int>(coords.size()); ++iter_t) {
-                    auto [user_point, user_normal, weight] =  _boundary_batch_planes[static_cast<unsigned>(iter_t)];
+                Mesh_smoothing_3_internal::for_each<ConcurrencyTag>(0, coords.size(), [&](std::size_t t) {
+                    auto [user_point, user_normal, weight] =  _boundary_batch_planes[t];
                     Eigen::Vector3d proj = convert_to_inner(user_point);
                     Eigen::Vector3d normal = convert_to_eigen(user_normal);
                     normal.normalize();
-                    results[static_cast<unsigned>(iter_t)] = { proj, normal, weight };
-                }
+                    results[t] = { proj, normal, weight };
+                });
             };
             smoother.set_boundary_with_batch_query(
                 _bnd_faces,
@@ -583,23 +686,22 @@ void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::initialise_bound
                     }
                     _boundary_batch_planes.resize(coords.size());
                 }
-#pragma omp parallel for
-                for (int iter_t = 0; iter_t < static_cast<int>(coords.size()); ++iter_t) {
-                    for (unsigned i = 0; i < coords.size(); ++i) {
-                        _boundary_batch_info_polygons[static_cast<unsigned>(iter_t)][i] = convert_to_user(coords[static_cast<unsigned>(iter_t)][i]);
+                Mesh_smoothing_3_internal::for_each<ConcurrencyTag>(0, coords.size(), [&](std::size_t t) {
+                    for (unsigned i = 0; i < coords[t].size(); ++i) {
+                        _boundary_batch_info_polygons[t][i] = convert_to_user(coords[t][i]);
                     }
-                }
+                });
 
                 _boundary_polygon_batch_query(_boundary_batch_info_polygons, surface_ids, _boundary_batch_planes);
 
-#pragma omp parallel for
-                for (int iter_t = 0; iter_t < static_cast<int>(coords.size()); ++iter_t) {
-                    auto [user_point, user_normal, weight] =  _boundary_batch_planes[static_cast<unsigned>(iter_t)];
+                Mesh_smoothing_3_internal::for_each<ConcurrencyTag>(0, coords.size(), [&](std::size_t t) {
+                    auto [user_point, user_normal, weight] =  _boundary_batch_planes[t];
                     Eigen::Vector3d proj = convert_to_inner(user_point);
                     Eigen::Vector3d normal = convert_to_eigen(user_normal);
                     normal.normalize();
-                    results[static_cast<unsigned>(iter_t)] = { proj, normal, weight };
-                }
+                    results[t] = { proj, normal, weight };
+                });
+
             };
             smoother.set_boundary_with_batch_query(
                 _bnd_faces,
@@ -612,8 +714,8 @@ void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::initialise_bound
     }
 }
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::initialise_curve_queries(Tetrahedral_mesh_smoother &smoother) {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::initialise_curve_queries(Tetrahedral_mesh_smoother &smoother) {
     switch (_curve_query_type) {
     case NONE:
         break;
@@ -713,8 +815,8 @@ void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::initialise_curve
     }
 }
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::initialise_smoother(Tetrahedral_mesh_smoother &smoother) {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::initialise_smoother(Tetrahedral_mesh_smoother &smoother) {
     initialise_boundary_query(smoother);
     initialise_curve_queries(smoother);
 
@@ -749,11 +851,27 @@ void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::initialise_smoot
     smoother.min_valid_edge_size = _min_valid_edge_size / _scale;
     smoother.boundary_weight = _boundary_weight;
     smoother.fine_time_logging = _verbose && _tetrahedra.size() > 15'000'000; // todo: add a number of core specific threshold here
+    smoother.time_limit = _time_limit;
+    smoother.max_nb_metric_evaluations = _max_nb_metric_evaluations;
+
+    smoother.smoother_status = &_smoothing_status;
 }
 
+namespace internal {
+    inline std::pair<unsigned, unsigned> get_nb_inverted_cells(std::vector<double> const &determinants, std::vector<bool> const &exact_checks) {
+        unsigned nb_det_inverted = 0;
+        unsigned nb_exactly_inverted = 0;
+        for (unsigned i = 0; i < determinants.size(); ++i) {
+            if (determinants[i] <= 0) ++nb_det_inverted;
+            if (!exact_checks[i]) ++nb_exactly_inverted;
+        }
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-std::pair<unsigned, unsigned> Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::get_nb_of_inverted_cells(Cell_descriptor_map<std::pair<double, bool>> *cell_determinants) {
+        return {nb_det_inverted, nb_exactly_inverted};
+    }
+}
+
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+std::pair<unsigned, unsigned> Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::get_nb_of_inverted_cells(Cell_descriptor_map<std::pair<double, bool>> *cell_determinants) {
     check_refs();
     create_compress_sorted_data();
     rescale_geometry();
@@ -762,45 +880,53 @@ std::pair<unsigned, unsigned> Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeN
     auto determinants = smoother.get_determinants();
     auto exact_checks = smoother.get_predicate_is_positive();
 
-    unsigned nb_det_inverted = 0;
-    unsigned nb_exactly_inverted = 0;
-    for (unsigned i = 0; i < determinants.size(); ++i) {
-        if (determinants[i] <= 0) ++nb_det_inverted;
-        if (!exact_checks[i]) ++nb_exactly_inverted;
-    }
-
     if (cell_determinants != nullptr) {
         for (auto [cell_descriptor, compressed_id] : _cell_original_to_compressed) {
             (*cell_determinants)[cell_descriptor] = {determinants[compressed_id], exact_checks[compressed_id]};
         }
     }
 
-    return {nb_det_inverted, nb_exactly_inverted};
+    return get_nb_inverted_cells(determinants, exact_checks);
 }
 
-template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
-bool Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::run() {
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::set_input_smoothing_status(Smoothing_status const &status) {
+    _smoothing_status = status;
+}
+
+
+template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork, typename ConcurrencyTag>
+Smoothing_status Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork, ConcurrencyTag>::run() {
+    if (!_smoothing_status.in_progress()) _smoothing_status = Smoothing_status(); // if it was defined using the setter
+
     check_refs();
     create_compress_sorted_data();
     rescale_geometry();
     Tetrahedral_mesh_smoother smoother(_compressed_coords, _compressed_locks, _tetrahedra, _tetrahedron_refs, _vert2tet_corner);
 
+    auto [nb_det_inverted, nb_exactly_inverted] = internal::get_nb_inverted_cells(smoother.get_determinants(), smoother.get_predicate_is_positive());
+    _smoothing_status.nb_initial_invalid_elements = _predicates_mode > Parameters::NO_CHECK ? nb_exactly_inverted : nb_det_inverted;
+
+    if constexpr(!ConcurrencyTag::is_parallel) {
+        Eigen::setNbThreads(1);
+        assert(Eigen::nbThreads() == 1);
+    }
+
     initialise_smoother(smoother);
-    bool result = false;
+    _smoothing_status.add_time(true);
     switch (_optimization_mode)
     {
     case Parameters::CONFORMAL:
-        result = smoother.run_untangling(_max_number_of_iteration);
+        smoother.run_untangling(_max_number_of_iteration);
         break;
     case Parameters::MIXED_WITH_SIZE:
         assert(false /*Not implemented yet*/);
         break;
     case Parameters::LAPLACIAN:
-        result = true;
         smoother.run_laplacian_gradient_descent(_max_number_of_iteration);
         break;
     case Parameters::MIN_MAXING_CONFORMAL:
-        result = smoother.run_quality_maximization(_max_number_of_iteration);
+        smoother.run_quality_maximization(_max_number_of_iteration);
         break;
 
     default:
@@ -811,7 +937,15 @@ bool Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::run() {
     update_mesh_coordinates();
     _nb_lbfgs_iterations = smoother.number_of_lbfgs_iter;
     _nb_predicates_invalid_steps = smoother.get_number_of_invalid_steps_with_predicates();
-    return result;
+
+    std::tie(nb_det_inverted, nb_exactly_inverted) = internal::get_nb_inverted_cells(smoother.get_determinants(), smoother.get_predicate_is_positive());
+    _smoothing_status.nb_invalid_elements = _predicates_mode > Parameters::NO_CHECK ? nb_exactly_inverted : nb_det_inverted;
+    _smoothing_status.add_time(true);
+    _smoothing_status.conclude();
+    if constexpr(!ConcurrencyTag::is_parallel) {
+        Eigen::setNbThreads(0);
+    }
+    return _smoothing_status;
 }
 
 } } // end of CGAL::Mesh_smoothing_3 namespace

@@ -16,179 +16,109 @@
 #include <CGAL/license/Mesh_smoothing_3.h>
 
 #include <CGAL/Mesh_smoothing_3/Mesh_smoothing_3.h>
+#include <CGAL/Mesh_smoothing_3/Smoothing_status.h>
+#include <CGAL/Mesh_smoothing_3/Projectors.h>
 
 #include <CGAL/Named_function_parameters.h>
-#include <CGAL/AABB_tree.h>
-#include <CGAL/AABB_traits_3.h>
-#include <CGAL/AABB_primitive.h>
 
-#include <map>
+#include <array>
 #include <vector>
 #include <tuple>
-#include <iostream>
 
 namespace CGAL {
 
-namespace Mesh_smoothing_3 {
-namespace internal {
-
-using CGAL::Mesh_smoothing_3::cgal_types::get_point;
-
-template<typename C3t3>
-struct Facet_to_triangle_property_map
-{
-    using key_type = typename C3t3::Facet;
-    using K = typename C3t3::Triangulation::Geom_traits;
-    using value_type = typename K::Triangle_3;
-    using reference = value_type;
-    using category = boost::readable_property_map_tag;
-};
-
-template<typename C3t3>
-inline typename Facet_to_triangle_property_map<C3t3>::reference
-get(const Facet_to_triangle_property_map<C3t3>&, const typename C3t3::Facet& f)
-{
-    using Tr = typename C3t3::Triangulation;
-    using K = typename Tr::Geom_traits;
-    const typename Tr::Cell_handle cell = f.first;
-    const int i = f.second;
-    const typename K::Point_3& p0 = get_point<C3t3>(cell->vertex((i + 1) % 4));
-    const typename K::Point_3& p1 = get_point<C3t3>(cell->vertex((i + 2) % 4));
-    const typename K::Point_3& p2 = get_point<C3t3>(cell->vertex((i + 3) % 4));
-    return typename K::Triangle_3(p0, p1, p2);
-}
-
-template<typename C3t3>
-struct Facet_to_point_property_map
-{
-    using key_type = typename C3t3::Facet;
-    using K = typename C3t3::Triangulation::Geom_traits;
-    using value_type = typename K::Point_3;
-    using reference = value_type;
-    using category = boost::readable_property_map_tag;
-};
-
-template<typename C3t3>
-inline typename Facet_to_point_property_map<C3t3>::reference
-get(const Facet_to_point_property_map<C3t3>&, const typename C3t3::Facet& f)
-{
-    using Tr = typename C3t3::Triangulation;
-    const typename Tr::Cell_handle cell = f.first;
-    const int i = f.second;
-    return get_point<C3t3>(cell->vertex((i + 1) % 4));
-}
-
-template<typename C3t3>
-struct Edge_to_segment_property_map
-{
-    using key_type = typename C3t3::Edge;
-    using K = typename C3t3::Triangulation::Geom_traits;
-    using value_type = typename K::Segment_3;
-    using reference = value_type;
-    using category = boost::readable_property_map_tag;
-};
-
-template<typename C3t3>
-inline typename Edge_to_segment_property_map<C3t3>::reference
-get(const Edge_to_segment_property_map<C3t3>&, const typename C3t3::Edge& e)
-{
-    using Tr = typename C3t3::Triangulation;
-    using K = typename Tr::Geom_traits;
-    const typename Tr::Cell_handle cell = e.first;
-    return typename K::Segment_3(get_point<C3t3>(cell->vertex(e.second)),
-                                 get_point<C3t3>(cell->vertex(e.third)));
-}
-
-template<typename C3t3>
-struct Edge_to_point_property_map
-{
-    using key_type = typename C3t3::Edge;
-    using K = typename C3t3::Triangulation::Geom_traits;
-    using value_type = typename K::Point_3;
-    using reference = value_type;
-    using category = boost::readable_property_map_tag;
-};
-
-template<typename C3t3>
-inline typename Edge_to_point_property_map<C3t3>::reference
-get(const Edge_to_point_property_map<C3t3>&, const typename C3t3::Edge& e)
-{
-    using Tr = typename C3t3::Triangulation;
-    const typename Tr::Cell_handle cell = e.first;
-    return get_point<C3t3>(cell->vertex(e.second));
-}
-
-} // namespace internal
-} // namespace Mesh_smoothing_3
-
-
 /*!
 * \ingroup pkgMeshSmoothing3Functions
-* Smooth a tetrahedral mesh while preserving the boundary and curve features.
+* smooths a tetrahedral mesh while preserving the boundary and curve features.
 *
-* This function takes as input a `Mesh_complex_3_in_triangulation_3` and will iteratively
-* move its vertices to improve the quality of the tetrahedra while preserving (softly) the boundary and curve features.
+* This function takes as input a tetrahedral mesh and will iteratively
+* move its vertices to improve the quality of the tetrahedra while preserving (softly) the boundary and curve features through projection queries.
 * Vertices will stay close to their original entity (surface patch or curve). Corners are locked on their original position.
-* The code is capable of recovering curvature discontinuities (sharp features) in a patch,
+* The algorithm will recover curvature discontinuities (sharp features) in a patch,
 * and is capable of recovering inverted tetrahedra in the mesh.
-* A valid input mesh is guaranteed to remain valid after and during the smoothing.
+* An input mesh with only positively oriented tetrahedra is guaranteed to remain so during the smoothing procedure.
+*
+* \warning This function updates vertex positions without modifying connectivity, and therefore does not preserve Delaunay properties.
 *
 * @tparam C3t3 model of `MeshComplex_3InTriangulation_3`
+* @tparam CTS model of `ConstructTangentSpace`
 * @tparam NamedParameters a sequence of \ref bgl_namedparameters "Named Parameters"
 *
-* @param c3t3 is the tetrahedral mesh to smooth.
-* @param np is an optional sequence of \ref bgl_namedparameters "Named Parameters"
+*
+* @param c3t3 tetrahedral mesh to smooth.
+* @param cts support to re-project faces and edges on their respective patches and curves.
+* @param np optional sequence of \ref bgl_namedparameters "Named Parameters"
 *          among the ones listed below
+*
 * \cgalNamedParamsBegin
-*   \cgalParamNBegin{number_of_iterations}
-*     \cgalParamDescription{Maximum number of iterations for the outer loop of the smoothing/untangling algorithm.
-                            Algorithm will stop before if it reaches convergence.}
-*     \cgalParamType{unsigned int}
-*     \cgalParamDefault{`100`}
-*   \cgalParamNEnd
 *   \cgalParamNBegin{verbose}
 *     \cgalParamDescription{If `true`, the function prints information about the smoothing
 *                           process to the standard output.}
 *     \cgalParamType{`bool`}
 *     \cgalParamDefault{`false`}
 *   \cgalParamNEnd
+*   \cgalParamNBegin{maximum_running_time}
+*     \cgalParamDescription{Maximum allowed time for the smoothing process in seconds.}
+*     \cgalParamType{`double`}
+*     \cgalParamDefault{`0.`, indicating no time limit.}
+*   \cgalParamNEnd
+*   \cgalParamNBegin{max_number_of_evaluations}
+*     \cgalParamDescription{Maximum number of quality metric evaluations for smoothing.}
+*     \cgalParamType{`unsigned int`}
+*     \cgalParamDefault{`10000`}
+*     \cgalParamExtra{Metric evaluations will be used to find improved point locations.
+*                     Increase the value if the algorithm has not converged yet.
+*                     It is strongly correlated to running time but will scale linearly with mesh size. }
+*   \cgalParamNEnd
+*   \cgalParamNBegin{concurrency_tag}
+*     \cgalParamDescription{a tag indicating if the task should be done using one or several threads.}
+*     \cgalParamType{Either `CGAL::Sequential_tag`, or `CGAL::Parallel_tag`, or `CGAL::Parallel_if_available_tag`}
+*     \cgalParamDefault{`CGAL::Parallel_if_available_tag`}
+*   \cgalParamNEnd
 *   \cgalParamNBegin{vertex_is_constrained_map}
 *     \cgalParamDescription{a property map containing the constrained-or-not status of each vertex of the triangulation in the `c3t3`.}
-*     \cgalParamType{a class model of `ReadPropertyMap` with `C3t3::Vertex_handle`
+*     \cgalParamType{a class model of `ReadablePropertyMap` with `C3t3::Vertex_handle`
 *                    as key type and `bool` as value type. It must be default constructible.}
 *     \cgalParamDefault{a default property map where no vertex is constrained}
 *     \cgalParamExtra{A constrained vertex will not be moved by smoothing.}
 *   \cgalParamNEnd
 *   \cgalParamNBegin{edge_is_constrained_map}
 *     \cgalParamDescription{a property map containing the constrained-or-not status of each edge of the triangulation in the `c3t3`.}
-*     \cgalParamType{a class model of `ReadPropertyMap` with `std::pair<C3t3::Vertex_handle, C3t3::Vertex_handle>`
+*     \cgalParamType{a class model of `ReadablePropertyMap` with `std::pair<C3t3::Vertex_handle, C3t3::Vertex_handle>`
 *                    as key type and `bool` as value type. It must be default constructible.}
 *     \cgalParamDefault{a default property map where no edge is constrained}
 *     \cgalParamExtra{Vertices of a constrained edge will not be moved by the smoothing.}
 *   \cgalParamNEnd
 *   \cgalParamNBegin{facet_is_constrained_map}
 *     \cgalParamDescription{a property map containing the constrained-or-not status of each facet of the triangulation in the `c3t3`.}
-*     \cgalParamType{a class model of `ReadPropertyMap` with `C3t3::Facet`
+*     \cgalParamType{a class model of `ReadablePropertyMap` with `C3t3::Facet`
 *                    as key type and `bool` as value type. It must be default constructible.}
 *     \cgalParamDefault{a default property map where no facet is constrained}
 *     \cgalParamExtra{Vertices of a constrained facet will not be moved by smoothing.}
 *   \cgalParamNEnd
 * \cgalNamedParamsEnd
+*
+*
+* \return a `Mesh_smoothing_3::Smoothing_status` object containing information about the smoothing process and convergence.
+*
 */
 template<typename C3t3,
+         typename CTS,
          typename NamedParameters = parameters::Default_named_parameters>
-void boundary_aware_mesh_smoothing  (
+Mesh_smoothing_3::Smoothing_status boundary_aware_mesh_smoothing  (
     C3t3& c3t3,
+    CTS const & cts,
     NamedParameters const & np = parameters::default_values()
 )
 {
+    Mesh_smoothing_3::Smoothing_status return_status;
     using parameters::choose_parameter;
     using parameters::get_parameter;
 
     const bool verbose =
         choose_parameter(get_parameter(np, internal_np::verbose), false);
-    const std::size_t max_iterations =
-        choose_parameter(get_parameter(np, internal_np::number_of_iterations), 100u);
+    const std::size_t max_iterations = // not documented, limitation used is metric evaluations
+        choose_parameter(get_parameter(np, internal_np::number_of_iterations), 5000u);
 
 
     typedef typename internal_np::Lookup_named_param_def <
@@ -212,64 +142,22 @@ void boundary_aware_mesh_smoothing  (
     > ::type FCMap;
     FCMap fcmap = choose_parameter<Static_boolean_property_map<typename C3t3::Facet, false>>(get_parameter(np, internal_np::facet_is_constrained));
 
-    const C3t3 ref(c3t3);
+    using ConcurrencyTag = typename internal_np::Lookup_named_param_def <
+        internal_np::concurrency_tag_t,
+        NamedParameters,
+        Mesh_smoothing_3::Parallel_if_available_tag
+    > ::type;
 
-    using Surface_patch_index = typename C3t3::Surface_patch_index;
-    using Curve_index = typename C3t3::Curve_index;
-    using Facet = typename C3t3::Facet;
-    using Edge = typename C3t3::Edge;
-    using Tr = typename C3t3::Triangulation;
-    using K = typename Tr::Geom_traits;
-    using Point_3 = typename K::Point_3;
-    using Vector_3 = typename K::Vector_3;
+    // not documented, for benchmarking purposes
+    bool perform_hilbert_sort = !choose_parameter(get_parameter(np, internal_np::preserve_order), false);
 
-    std::map<Surface_patch_index, std::vector<Facet>> facets_by_patch;
-    for (const auto& f : ref.facets_in_complex()) {
-        facets_by_patch[ref.surface_patch_index(f)].push_back(f);
-    }
+    unsigned max_nb_metric_evaluations = choose_parameter(get_parameter(np, internal_np::max_number_of_evaluations), 10'000u);
 
-    std::map<Curve_index, std::vector<Edge>> edges_by_curve;
-    for (const auto& e : ref.edges_in_complex()) {
-        edges_by_curve[ref.curve_index(e)].push_back(e);
-    }
+    double time_limit = choose_parameter(get_parameter(np, internal_np::maximum_running_time), 0.);
 
-    using Facet_to_triangle_map = Mesh_smoothing_3::internal::Facet_to_triangle_property_map<C3t3>;
-    using Facet_to_point_map = Mesh_smoothing_3::internal::Facet_to_point_property_map<C3t3>;
-    using Edge_to_segment_map = Mesh_smoothing_3::internal::Edge_to_segment_property_map<C3t3>;
-    using Edge_to_point_map = Mesh_smoothing_3::internal::Edge_to_point_property_map<C3t3>;
+    // C3t3_smoother will automatically mark facets and features
+    CGAL::Mesh_smoothing_3::C3t3_smoother<C3t3, ConcurrencyTag> smoother(c3t3);
 
-    using Facet_primitive = CGAL::AABB_primitive<Facet,
-                                                Facet_to_triangle_map,
-                                                Facet_to_point_map,
-                                                CGAL::Tag_false,
-                                                CGAL::Tag_false>;
-    using Facet_traits = CGAL::AABB_traits_3<K, Facet_primitive>;
-    using Facet_tree = CGAL::AABB_tree<Facet_traits>;
-
-    using Edge_primitive = CGAL::AABB_primitive<Edge,
-                                                Edge_to_segment_map,
-                                                Edge_to_point_map,
-                                                CGAL::Tag_false,
-                                                CGAL::Tag_false>;
-    using Edge_traits = CGAL::AABB_traits_3<K, Edge_primitive>;
-    using Edge_tree = CGAL::AABB_tree<Edge_traits>;
-
-    std::map<Surface_patch_index, Facet_tree> facet_trees;
-    for (auto& kv : facets_by_patch) {
-        facet_trees.try_emplace(kv.first, kv.second.begin(), kv.second.end());
-    }
-
-  std::map<Curve_index, Edge_tree> edge_trees;
-    for (auto& kv : edges_by_curve) {
-        edge_trees.try_emplace(kv.first, kv.second.begin(), kv.second.end());
-    }
-
-    if (verbose) std::cout << "Built " << facet_trees.size() << " facet AABB trees and "
-                           << edge_trees.size() << " edge AABB trees." << std::endl;
-
-    CGAL::Mesh_smoothing_3::C3t3_smoother smoother(c3t3);
-
-    
     // locks through property maps
     for (auto v : c3t3.triangulation().finite_vertex_handles()) {
         if (!get(vcmap, v)) continue;
@@ -278,17 +166,20 @@ void boundary_aware_mesh_smoothing  (
 
     for (const auto& e : c3t3.triangulation().finite_edges()) {
         const auto vertices = c3t3.triangulation().vertices(e);
-        if (get(ecmap, {vertices[0], vertices[1]}) || get(ecmap, {vertices[1], vertices[0]})) {
+        const std::pair<typename C3t3::Vertex_handle, typename C3t3::Vertex_handle> edge_01{vertices[0], vertices[1]};
+        const std::pair<typename C3t3::Vertex_handle, typename C3t3::Vertex_handle> edge_10{vertices[1], vertices[0]};
+        if (get(ecmap, edge_01) || get(ecmap, edge_10)) {
             smoother.set_vertex_lock(vertices[0], true);
             smoother.set_vertex_lock(vertices[1], true);
         }
     }
 
     for (const auto& f : c3t3.triangulation().finite_facets()) {
-        if (get(fcmap, f)) {
-            for (const auto& v : c3t3.triangulation().vertices(f))
-                smoother.set_vertex_lock(v, true);
-        }
+       const auto mirror_f = c3t3.triangulation().mirror_facet(f);
+       if (get(fcmap, f) || get(fcmap, mirror_f)) {
+           for (const auto& v : c3t3.triangulation().vertices(f))
+               smoother.set_vertex_lock(v, true);
+       }
     }
 
     // locks corners
@@ -296,32 +187,61 @@ void boundary_aware_mesh_smoothing  (
         smoother.set_vertex_lock(c, true);
     }
 
-    // setting queries, C3t3_smoother automatically assigns boundaries
-    smoother.set_boundary_query([&](const Point_3& pt, Surface_patch_index id, double /*radius*/) {
-        auto res = facet_trees.at(id).closest_point_and_primitive(pt);
-        Point_3 closest_point = res.first;
-        const auto triangle = ref.triangulation().triangle(res.second);
-        Vector_3 normal = CGAL::unit_normal(triangle.vertex(0), triangle.vertex(1), triangle.vertex(2));
-        return std::make_tuple(closest_point, normal, 1.0);
-    });
+    using Point_3 = typename  C3t3::Triangulation::Geom_traits::Point_3;
+    using Tangent_space = typename CTS::Tangent_space;
 
-    smoother.set_curves_query([&](const Point_3& pt, Curve_index id, double /*radius*/) {
-        auto res = edge_trees.at(id).closest_point_and_primitive(pt);
-        Point_3 closest_point = res.first;
-        const auto segment = ref.triangulation().segment(res.second);
-        Vector_3 direction = (segment.target() - segment.source());
-        if (direction.squared_length() > 1e-8) {
-            direction /= CGAL::sqrt(direction.squared_length());
+    auto proj_weight = [](Tangent_space const &ts) {
+        using Mesh_smoothing_3::Projection_weight_mode;
+        switch (ts.projection_mode())
+        {
+        case Projection_weight_mode::DEFAULT:
+            return 1.;
+            break;
+        case Projection_weight_mode::STRONG:
+            return 10.;
+            break;
+        case Projection_weight_mode::SOFT:
+            return 1e-3;
+            break;
+        case Projection_weight_mode::NONE:
+            return 0.;
+            break;
+        case Projection_weight_mode::CUSTOM:
+            return ts.custom_weight();
+            break;
+        default:
+            return 1.;
+            break;
         }
-        return std::make_tuple(closest_point, direction, 1.0);
+    };
+
+    // converting Projector to Mesh_smoothing_3 queries
+    smoother.set_boundary_query([&](std::vector<Point_3> const& pts, std::pair<typename C3t3::Surface_patch_index, typename C3t3::Facet> patch_face) {
+        Tangent_space proj = cts.patch_face_projection_plane(patch_face, pts);
+        return std::make_tuple(proj.origin(), proj.vector(), proj_weight(proj));
     });
 
+    smoother.set_curves_query([&](std::array<Point_3, 2> const& pts, std::pair<typename C3t3::Curve_index, typename C3t3::Edge> curve_edge) {
+        Tangent_space proj = cts.curve_edge_projection_line(curve_edge, pts);
+        return std::make_tuple(proj.origin(), proj.vector(), proj_weight(proj));
+    });
+
+    smoother.set_predicates_mode(Mesh_smoothing_3::Parameters::STRONG_ENFORCEMENT);
     smoother.set_verbose(verbose);
     smoother.set_max_number_of_iteration(max_iterations);
-    smoother.run();
+    smoother.set_maximum_running_time(time_limit);
+    smoother.set_maximum_number_of_metric_evaluations(max_nb_metric_evaluations);
+    smoother.set_perform_hilbert_sort(perform_hilbert_sort);
+
+    return_status.add_time(true);
+
+    smoother.set_input_smoothing_status(return_status);
+
+    return_status = smoother.run();
+
+    return return_status;
 }
 
 }
 
 #endif // CGAL_MESH_SMOOTHING_3_BOUNDARY_AWARE_MESH_SMOOTHING_H
-

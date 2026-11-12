@@ -1,32 +1,34 @@
-// This file is part of CGAL (www.cgal.org).
+// Copyright (c) 1990 Jorge Nocedal
+// Copyright (c) 2007-2010 Naoaki Okazaki
+// Copyright (c) 2020-2022 Zhepei Wang
 //
 // $URL$
 // $Id$
 // SPDX-License-Identifier: MIT
 //
-// The MIT License
+// This file is distributed with CGAL (www.cgal.org).
 //
-// Copyright (c) 1990 Jorge Nocedal
-// Copyright (c) 2007-2010 Naoaki Okazaki
-// Copyright (c) 2020-2022 Zhepei Wang
+// This file incorporates work covered by the following copyright and permission notice:
 //
-// Permission is hereby granted, free of charge, to any person obtaining a
-// copy of this software and associated documentation files (the "Software"),
-// to deal in the Software without restriction, including without limitation
-// the rights to use, copy, modify, merge, publish, distribute, sublicense,
-// and/or sell copies of the Software, and to permit persons to whom the
-// Software is furnished to do so, subject to the following conditions:
+//   The MIT License
 //
-// The above copyright notice and this permission notice shall be included in
-// all copies or substantial portions of the Software.
+//   Permission is hereby granted, free of charge, to any person obtaining a
+//   copy of this software and associated documentation files (the "Software"),
+//   to deal in the Software without restriction, including without limitation
+//   the rights to use, copy, modify, merge, publish, distribute, sublicense,
+//   and/or sell copies of the Software, and to permit persons to whom the
+//   Software is furnished to do so, subject to the following conditions:
 //
-// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-// THE SOFTWARE.
+//   The above copyright notice and this permission notice shall be included in
+//   all copies or substantial portions of the Software.
+//
+//   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+//   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+//   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+//   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+//   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+//   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+//   THE SOFTWARE.
 //
 // Taken from https://github.com/ZJU-FAST-Lab/LBFGS-Lite
 //
@@ -540,7 +542,8 @@ namespace lbfgs
         Eigen::VectorXd g(n);
         Eigen::VectorXd gp(n);
         Eigen::VectorXd d(n);
-        Eigen::VectorXd pf(std::max(1, param.past));
+
+        Eigen::VectorXd pf((std::max)(1, param.past));
 
         /* Initialize the limited memory. */
         Eigen::VectorXd lm_alpha = Eigen::VectorXd::Zero(m);
@@ -579,7 +582,8 @@ namespace lbfgs
         gnorm_inf = g.cwiseAbs().maxCoeff();
         xnorm_inf = x.cwiseAbs().maxCoeff();
 
-        if (gnorm_inf / std::max(1.0, xnorm_inf) <= param.g_epsilon)
+
+        if (gnorm_inf / (std::max)(1.0, xnorm_inf) <= param.g_epsilon)
         {
             /* The initial guess is already a stationary point. */
             ret = LBFGS_CONVERGENCE;
@@ -640,7 +644,7 @@ namespace lbfgs
                 */
                 gnorm_inf = g.cwiseAbs().maxCoeff();
                 xnorm_inf = x.cwiseAbs().maxCoeff();
-                if (gnorm_inf / std::max(1.0, xnorm_inf) < param.g_epsilon)
+                if (gnorm_inf / (std::max)(1.0, xnorm_inf) < param.g_epsilon)
                 {
                     /* Convergence. */
                     ret = LBFGS_CONVERGENCE;
@@ -658,7 +662,7 @@ namespace lbfgs
                     if (param.past <= k)
                     {
                         /* The stopping criterion. */
-                        rate = std::fabs(pf(k % param.past) - fx) / std::max(1.0, std::fabs(fx));
+                        rate = std::fabs(pf(k % param.past) - fx) / (std::max)(1.0, std::fabs(fx));
 
                         if (rate < param.delta)
                         {

@@ -16,6 +16,7 @@
 #include <CGAL/license/Mesh_smoothing_3.h>
 
 #include <CGAL/Mesh_smoothing_3/mesh_representations.h>
+#include <CGAL/Mesh_smoothing_3/Smoothing_status.h>
 #include <CGAL/Mesh_smoothing_3/internal/Tetrahedral_mesh_smoother.h>
 
 #include <Eigen/Eigen>
@@ -24,12 +25,7 @@
 #include <unordered_map>
 #include <functional>
 
-
-/*
-TODO from the PR:
- - use color text from cgal
-*/
-
+#ifndef DOXYGEN_RUNNING
 
 namespace CGAL {
 
@@ -51,6 +47,7 @@ namespace Parameters {
 }
 
 /*!
+* WHILE DOCUMENTED, IT IS NOT CURRENTLY INTEGRATED IN CGAL OFFICIAL API
 * \ingroup pkgMeshSmoothing3Classes
 *
 * \brief smooth a tetrahedral mesh with optional constraints on the boundary and along a curve network
@@ -75,8 +72,8 @@ namespace Parameters {
 template<
     typename TetrahedralMesh = default_structures::Empty_mesh,
     typename BoundaryMesh = default_structures::Empty_boundary<typename TetrahedralMesh::Vertex_descriptor>,
-    typename EdgeNetwork = default_structures::Empty_edge_network<typename TetrahedralMesh::Vertex_descriptor>
->
+    typename EdgeNetwork = default_structures::Empty_edge_network<typename TetrahedralMesh::Vertex_descriptor>,
+    typename ConcurrencyTag = Mesh_smoothing_3::Parallel_if_available_tag>
 class Mesh_smoother {
 public:
     /*!
@@ -115,7 +112,7 @@ public:
     template<typename T> using Vertex_descriptor_map = std::unordered_map<Vertex_descriptor, T>; // todo: manage to template that?
     template<typename T> using Cell_descriptor_map = std::unordered_map<Cell_descriptor, T>; // internal usage
 
-    using Tetrahedral_mesh_smoother = Mesh_smoothing_3_internal::Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>;
+    using Tetrahedral_mesh_smoother = Mesh_smoothing_3_internal::Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index, ConcurrencyTag>;
 
     /*!
         Constructor of the class, it does not perform any operation
@@ -358,17 +355,32 @@ public:
     */
     void set_boundary_weight(double weight); // large values can lead to convergence issues
 
-
-
     /*!
         Set boundary with pre-set recommended parameters.
     */
     void set_boundary_weight(Parameters::BOUNDARY_WEIGHTING_MODE mode);
 
+
+    // used to share timings with wrappers
+    void set_input_smoothing_status(Smoothing_status const &status);
+
+    /*!
+        Set the maximum running time for the smoothing process in seconds.
+        Pre-processing will not be stopped.
+        Default is 0., which means no limit.
+    */
+    void set_maximum_running_time(double time_limit);
+
+    /*!
+        Set the maximum number of metric evaluations for the smoothing process.
+        Default is 0, which means no limit.
+    */
+    void set_maximum_number_of_metric_evaluations(unsigned max_nb_metric_evaluations);
+
     /*!
         Start the optimization procedure
     */
-    bool run();
+    Smoothing_status run();
 
 public: // for advanced usage. Do not touch if you do not know what you are doing.
 
@@ -376,6 +388,8 @@ public: // for advanced usage. Do not touch if you do not know what you are doin
     void set_optimization_mode(Parameters::OPTIMIZATION_MODE mode);
 
     void set_minimum_valid_edge_size(double edge_size);  // should be a minimum bound on the valid edge size of the mesh, used as a reference for untangling
+
+    void set_perform_hilbert_sort(bool perform);  // enable or disable hilbert sorting for improved cache locality
 
     unsigned get_total_number_of_lbfgs_iterations() const;
 
@@ -414,15 +428,15 @@ public: // for advanced usage. Do not touch if you do not know what you are doin
 
 public: // for advanced monitoring
 
-    using Iteration_status = Tetrahedral_mesh_smoother::Iteration_status;
-    using Vertex_status = Tetrahedral_mesh_smoother::Vertex_status;
-    using Cell_status = Tetrahedral_mesh_smoother::Tetrahedron_status;
+    using Iteration_status = typename Tetrahedral_mesh_smoother::Iteration_status;
+    using Vertex_status = typename Tetrahedral_mesh_smoother::Vertex_status;
+    using Cell_status = typename Tetrahedral_mesh_smoother::Tetrahedron_status;
 
     using Callback_function = std::function<bool (Iteration_status const &status,
                                                   Vertex_descriptor_map<Vertex_status> const &vertex_data,
                                                   Cell_descriptor_map<Cell_status> const &cell_data
                                                  )>;
-    using Callback_setting = Tetrahedral_mesh_smoother::DEBUG_CALLBACK_SETTING;
+    using Callback_setting = typename Tetrahedral_mesh_smoother::DEBUG_CALLBACK_SETTING;
     void set_callback_function(Callback_function callback_function, Callback_setting setting = Callback_setting::OUTER_ITER);
 
 private:
@@ -432,16 +446,20 @@ private:
     BoundaryMesh const &_boundary;
     EdgeNetwork const &_edge_network;
     std::vector<std::tuple<Vertex_descriptor, Point_3, double>> _vertex_target_positions;
+    Smoothing_status _smoothing_status;
 
     // options
     bool _verbose = false;
     bool _lock_boundary = true;
     Parameters::OPTIMIZATION_MODE _optimization_mode = Parameters::CONFORMAL;
     Parameters::PREDICATES_MODE _predicates_mode = Parameters::NO_CHECK;
+    double _time_limit = 0.;
+    unsigned _max_nb_metric_evaluations = 0;
 
     unsigned _max_number_of_iteration = 1000;
     double _min_valid_edge_size = 1e-6;
     double _boundary_weight = 1.;
+    bool _perform_hilbert_sort = true;
 
     bool is_vert_locked(Vertex_descriptor v) const;
 
@@ -554,15 +572,16 @@ using cgal_types::C3t3_wrapper;
 *
 */
 template<
-    typename C3t3
+    typename C3t3,
+    typename ConcurrencyTag = Mesh_smoothing_3::Parallel_if_available_tag
 >
-class C3t3_smoother : public Mesh_smoother <C3t3_wrapper<C3t3>, C3t3_wrapper<C3t3>, C3t3_wrapper<C3t3>> {
+class C3t3_smoother : public Mesh_smoother <C3t3_wrapper<C3t3>, C3t3_wrapper<C3t3>, C3t3_wrapper<C3t3>, ConcurrencyTag> {
 private:
     C3t3_wrapper<C3t3> mesh_wrapper;
 
 public:
     C3t3_smoother(C3t3 &c3t3)
-    : Mesh_smoother<C3t3_wrapper<C3t3>, C3t3_wrapper<C3t3>, C3t3_wrapper<C3t3>>(mesh_wrapper, mesh_wrapper, mesh_wrapper)
+    : Mesh_smoother<C3t3_wrapper<C3t3>, C3t3_wrapper<C3t3>, C3t3_wrapper<C3t3>, ConcurrencyTag>(mesh_wrapper, mesh_wrapper, mesh_wrapper)
     , mesh_wrapper(c3t3)
     {}
 
@@ -570,6 +589,8 @@ public:
 
 
 } } // end of CGAL::Mesh_smoothing_3
+
+#endif // DOXYGEN_RUNNING
 
 #endif //CGAL_MESH_SMOOTHING_3_MESH_SMOOTHING_3
 

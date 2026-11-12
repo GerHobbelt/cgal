@@ -16,6 +16,7 @@
 #include <CGAL/license/Mesh_smoothing_3.h>
 
 #include <CGAL/Mesh_smoothing_3/default_shapes.h>
+#include <CGAL/Mesh_smoothing_3/internal/type_definitions.h>
 
 #include <Eigen/Eigen>
 
@@ -59,9 +60,9 @@ namespace default_structures {
             using Surface_patch_index = unsigned;
             std::size_t nb_faces() const { return 0; }
             std::vector<Face_descriptor> face_range() const { return {}; }
-            std::size_t nb_face_vertices(Face_descriptor face) const { return 0; }
+            std::size_t nb_face_vertices(Face_descriptor) const { return 0; }
             Surface_patch_index patch_id(Face_descriptor) const { return 0; }
-            std::vector<Vertex_descriptor> face_vertices(Face_descriptor face) const { return {}; }
+            std::vector<Vertex_descriptor> face_vertices(Face_descriptor) const { return {}; }
     };
 
 
@@ -74,7 +75,7 @@ namespace default_structures {
             std::size_t nb_edges() const { return 0; }
             std::vector<Edge_descriptor> edge_range() const { return {}; }
             Curve_index curve_id(Edge_descriptor) const { return 0; }
-            Vertex_descriptor edge_vertex(Edge_descriptor edge, unsigned i) const { return Vertex_descriptor(); }
+            Vertex_descriptor edge_vertex(Edge_descriptor, unsigned) const { return Vertex_descriptor(); }
     };
 
 }
@@ -173,7 +174,7 @@ namespace helper_structures {
         virtual VertexDescriptor get_cell_vertex(InputCellDescriptor cell, unsigned local_Vertex_descriptor) const = 0;
 
         bool has_reference_mesh = false;
-        virtual Point3 get_ref_vertex_coordinates(VertexDescriptor vertex) const { return Point3(); } // redefine if has_reference_mesh == true
+        virtual Point3 get_ref_vertex_coordinates(VertexDescriptor) const { return Point3(); } // redefine if has_reference_mesh == true
 
 
     public:
@@ -271,46 +272,7 @@ namespace helper_structures {
 
 // WORK IN PROGRESS
 namespace cgal_types {
-template <typename Triangulation_3>
-class Triangulation_3_wrapper {
-    using Cell_descriptor = Triangulation_3::Cell_handle;
-    using Vertex_descriptor = Triangulation_3::Vertex_handle;
-    using Point_3 = Triangulation_3::Geom_traits::Point_3;
 
-    std::size_t nb_cells() const { return tr.number_of_finite_cells(); }
-    std::size_t nb_vertices() const { return tr.number_of_vertices(); }
-
-    decltype(auto) vertex_coordinates(Vertex_descriptor vertex) const { return tr.point(vertex); }
-    void  set_vertex_coordinates(Vertex_descriptor vertex, const Point_3& coord) {
-        vertex->set_point(coord);
-    }
-
-    auto cell_range() const { return tr.finite_cell_handles(); }
-    std::array<Vertex_descriptor, 4> cell_vertices(Cell_descriptor cell) const {
-        std::array<Vertex_descriptor, 4> vertices;
-        for (int i = 0; i < 4; ++i) {
-            vertices[static_cast<unsigned>(i)] = cell->vertex(i);
-        }
-        return vertices;
-    }
-    std::array<Point_3, 4> cell_reference_shape(Cell_descriptor cell) const {
-        return Shapes::VTK_TETRAHEDRON<Point_3>();
-    }
-
-    Triangulation_3 &tr;
-};
-
-template <class C3t3>
-typename C3t3::Triangulation::Geom_traits::Point_3
-get_point(typename C3t3::Vertex_handle vh)
-{
-  using T3=typename C3t3::Triangulation;
-  if constexpr (std::is_same_v<typename T3::Geom_traits::Weighted_point_3,
-                               typename T3::Vertex::Point>)
-    return vh->point().point();
-  else
-    return vh->point();
-}
 
 template <typename C3t3>
 class C3t3_wrapper {
@@ -326,8 +288,8 @@ public:
     using Normal_3 = typename C3t3::Triangulation::Geom_traits::Vector_3;
     using Point_3 = typename C3t3::Triangulation::Geom_traits::Point_3;
     using Weighted_point_3 = typename C3t3::Triangulation::Geom_traits::Weighted_point_3;
-    using Surface_patch_index = C3t3::Surface_patch_index;
-    using Curve_index = C3t3::Curve_index;
+    using Surface_patch_index = std::pair<typename C3t3::Surface_patch_index, Face_descriptor>;
+    using Curve_index = std::pair<typename C3t3::Curve_index, Edge_descriptor>;
     using Construct_point_3 = typename C3t3::Triangulation::Geom_traits::Construct_point_3;
 
     std::size_t nb_cells() const { return c3t3.number_of_cells(); }
@@ -336,11 +298,16 @@ public:
     std::size_t nb_vertices() const { return c3t3.triangulation().number_of_vertices(); }
 
     decltype(auto) vertex_coordinates(Vertex_descriptor vertex) const {
-        return get_point<C3t3>(vertex); // c3t3 holds weighted points
+        return Mesh_smoothing_3_internal::get_point<C3t3>(vertex); // c3t3 holds weighted points
     }
-    void  set_vertex_coordinates(Vertex_descriptor vertex, const Point_3& coord)
+    void set_vertex_coordinates(Vertex_descriptor vertex, const Point_3& coord)
     {
-      vertex->set_point(Construct_point_3()(coord));
+        const auto old_point = vertex->point();
+        const auto new_point = Construct_point_3()(coord);
+        if constexpr (std::is_same_v<std::decay_t<decltype(old_point)>, Weighted_point_3>)
+            vertex->set_point(Weighted_point_3(new_point, old_point.weight()));
+        else
+            vertex->set_point(new_point);
     }
     auto cell_range() const { return c3t3.cells_in_complex(); }
     std::array<Vertex_descriptor, 4> cell_vertices(Cell_descriptor cell) const {
@@ -355,8 +322,8 @@ public:
     }
 
     auto face_range() const { return c3t3.facets_in_complex(); }
-    std::size_t nb_face_vertices(Face_descriptor face) const { return 3; }
-    Surface_patch_index patch_id(Face_descriptor face) const { return c3t3.surface_patch_index(face); }
+    std::size_t nb_face_vertices(Face_descriptor) const { return 3; }
+    Surface_patch_index patch_id(Face_descriptor face) const { return {c3t3.surface_patch_index(face), face}; }
     std::vector<Vertex_descriptor> face_vertices(Face_descriptor face) const {
         std::vector<Vertex_descriptor> vertices(3);
         for (int i = 1; i < 4; ++i) {
@@ -366,7 +333,7 @@ public:
     }
 
     auto edge_range() const { return c3t3.edges_in_complex(); }
-    Curve_index curve_id(Edge_descriptor edge) const { return c3t3.curve_index(edge); }
+    Curve_index curve_id(Edge_descriptor edge) const { return {c3t3.curve_index(edge), edge}; }
     Vertex_descriptor edge_vertex(Edge_descriptor edge, unsigned i) const {
         assert(i < 2);
         return edge.first->vertex(i == 0 ? edge.second : edge.third);

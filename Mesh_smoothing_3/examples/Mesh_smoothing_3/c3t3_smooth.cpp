@@ -6,14 +6,13 @@
 #include <CGAL/Simplicial_mesh_vertex_base_3.h>
 #include <CGAL/Mesh_complex_3_in_triangulation_3.h>
 
-#include <CGAL/tetrahedral_remeshing.h>
-
 #include <CGAL/tags.h>
 
 #include <CGAL/IO/File_medit.h>
 #include <fstream>
 
 #include <CGAL/Mesh_smoothing_3/boundary_aware_mesh_smoothing.h>
+#include <CGAL/Mesh_smoothing_3/Projectors.h>
 
 using K = CGAL::Exact_predicates_inexact_constructions_kernel;
 
@@ -35,7 +34,7 @@ using C3t3 = CGAL::Mesh_complex_3_in_triangulation_3<Triangulation>;
 int main(int argc, char* argv[])
 {
     std::string filename = (argc > 1) ? std::string(argv[1])
-                        : "../data/mambo_m3.mesh";
+                                      : "data/mambo_m3.mesh";
 
     C3t3 c3t3;
 
@@ -51,7 +50,18 @@ int main(int argc, char* argv[])
     CGAL::IO::write_MEDIT(os, c3t3.triangulation(), CGAL::parameters::all_vertices(true));
     os.close();
 
-    CGAL::boundary_aware_mesh_smoothing(c3t3, CGAL::parameters::verbose(true).number_of_iterations(100));
+    auto result =
+    CGAL::boundary_aware_mesh_smoothing(
+        c3t3,
+        CGAL::Mesh_smoothing_3::C3t3_mesh_projector(c3t3),
+        CGAL::parameters::verbose(true)
+    );
+
+    std::cout << "Number of inverted elements: " << result.nb_invalid_elements << std::endl;
+    std::cout << "Number of vertex updates: " << result.nb_vertex_updates << std::endl;
+    std::cout << "Number of metric evaluations: " << result.nb_metric_evaluations << std::endl;
+    std::cout << "Pre-processing time: " << result.pre_processing_time << std::endl;
+    std::cout << "Smoothing time: " << result.optimization_time << std::endl;
 
     std::ofstream os2("c3t3_smoothed.mesh");
     CGAL::IO::write_MEDIT(os2, c3t3.triangulation(), CGAL::parameters::all_vertices(true));
