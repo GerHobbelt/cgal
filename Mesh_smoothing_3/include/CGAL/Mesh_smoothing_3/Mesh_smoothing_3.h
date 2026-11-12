@@ -25,6 +25,11 @@
 #include <functional>
 
 
+/*
+TODO from the PR:
+ - use color text from cgal
+*/
+
 
 namespace CGAL {
 
@@ -543,7 +548,7 @@ using cgal_types::C3t3_wrapper;
 * Facets of the `C3t3` mesh structure are defined as boundary, and edges of the `C3t3` mesh structure are used as curve network.
 * It is still required to define the wished boundary queries.
 *
-* \tparam Type of the input mesh complex, model of `MeshComplex_3InTriangulation_3`
+* \tparam C3t3 Type of the input mesh complex, model of `MeshComplex_3InTriangulation_3`
 *
 * \sa `CGAL::Mesh_smoothing_3::Mesh_smoother`
 *
@@ -557,8 +562,8 @@ private:
 
 public:
     C3t3_smoother(C3t3 &c3t3)
-    : mesh_wrapper{c3t3}
-    , Mesh_smoother<C3t3_wrapper<C3t3>, C3t3_wrapper<C3t3>, C3t3_wrapper<C3t3>>(mesh_wrapper, mesh_wrapper, mesh_wrapper)
+    : Mesh_smoother<C3t3_wrapper<C3t3>, C3t3_wrapper<C3t3>, C3t3_wrapper<C3t3>>(mesh_wrapper, mesh_wrapper, mesh_wrapper)
+    , mesh_wrapper(c3t3)
     {}
 
 };

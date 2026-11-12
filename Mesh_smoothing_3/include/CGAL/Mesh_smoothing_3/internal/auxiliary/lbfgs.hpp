@@ -1,3 +1,9 @@
+// This file is part of CGAL (www.cgal.org).
+//
+// $URL$
+// $Id$
+// SPDX-License-Identifier: MIT
+//
 // The MIT License
 //
 // Copyright (c) 1990 Jorge Nocedal
@@ -23,6 +29,7 @@
 // THE SOFTWARE.
 //
 // Taken from https://github.com/ZJU-FAST-Lab/LBFGS-Lite
+//
 //
 
 #ifndef LBFGS_HPP

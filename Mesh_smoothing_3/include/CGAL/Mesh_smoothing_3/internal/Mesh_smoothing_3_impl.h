@@ -15,8 +15,7 @@
 
 #include <CGAL/license/Mesh_smoothing_3.h>
 
-#include <CGAL/Mesh_smoothing_3/internal/math_functions.h>
-#include <CGAL/Mesh_smoothing_3/internal/utils/colorized_text.h>
+#include <CGAL/Mesh_smoothing_3/internal/utils/math_functions.h>
 
 namespace CGAL {
 
@@ -202,6 +201,8 @@ void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::set_update_valid
 template<typename TetrahedralMesh, typename BoundaryMesh, typename EdgeNetwork>
 void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::check_refs() {
     // when is it that the input tetrahedra is wrong, or is it just tangled?
+    // I didn't find a good way to sanitize the inputs because of the variety of input garbage :(
+
     // bool input_contains_invalid_references = false;
     // for (auto cell : _mesh.cell_range()) {
     //     auto ref = _mesh.cell_reference_shape(cell);
@@ -215,7 +216,8 @@ void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::check_refs() {
     // }
     // assert(!input_contains_invalid_references);
     // if (input_contains_invalid_references && _verbose) {
-    //     Mesh_smoothing_3_internal::Colorized_print("Mesh_smoother: some tetrahedron reference shapes are invalid (negative volume). Results may be incorrect.", Mesh_smoothing_3_internal::ConsoleTextColor::Red);
+    //     CGAL::IO::Color_stream_guard bright_red(std::cout, CGAL::IO::Ansi_color::BrightBlue);
+    //     std::cout << "Mesh_smoother: some tetrahedron reference shapes are invalid (negative volume). Results may be incorrect." << std::endl;
     // }
 }
 
@@ -652,7 +654,7 @@ void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::initialise_curve
         break;
     case BATCH_POINT_QUERY:
         {
-            typename Tetrahedral_mesh_smoother::Curve_batch_query curve_query = [&](std::vector<std::array<Eigen::Vector3d, 2>> const &edges, std::vector<Curve_index> curve_ids, std::vector<typename Tetrahedral_mesh_smoother::Curve_tangent> &results) {
+            typename Tetrahedral_mesh_smoother::Curve_batch_query curve_query = [&](std::vector<std::array<Eigen::Vector3d, 2>> const &edges, std::vector<Curve_index> const &, std::vector<typename Tetrahedral_mesh_smoother::Curve_tangent> &results) {
                 if (edges.size() != _curve_batch_info_points.size()) {
                     _curve_batch_info_points.resize(edges.size());
                     _curve_batch_info_radii.resize(edges.size());
@@ -682,7 +684,7 @@ void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::initialise_curve
         break;
     case BATCH_ELEMENT_QUERY:
         {
-            typename Tetrahedral_mesh_smoother::Curve_batch_query curve_query = [&](std::vector<std::array<Eigen::Vector3d, 2>> const &edges, std::vector<Curve_index> curve_ids, std::vector<typename Tetrahedral_mesh_smoother::Curve_tangent> &results) {
+            typename Tetrahedral_mesh_smoother::Curve_batch_query curve_query = [&](std::vector<std::array<Eigen::Vector3d, 2>> const &edges, std::vector<Curve_index> const &, std::vector<typename Tetrahedral_mesh_smoother::Curve_tangent> &results) {
                 if (edges.size() != _curve_batch_info_edges.size()) {
                     _curve_batch_info_edges.resize(edges.size());
                     _curve_batch_tangents.resize(edges.size());
@@ -730,7 +732,7 @@ void Mesh_smoother<TetrahedralMesh, BoundaryMesh, EdgeNetwork>::initialise_smoot
         smoother.set_validation_query(
             [&](Eigen::VectorXd const &coords) {
                 for (auto &[v, pt]: _current_coords_to_check) {
-                    Eigen::Vector3d live_pt = Mesh_smoothing_3_internal::Math_functions::sub_col_vector(_compressed_coords, _vertex_original_to_compressed.at(v));
+                    Eigen::Vector3d live_pt = Mesh_smoothing_3_internal::Math_functions::sub_col_vector(coords, _vertex_original_to_compressed.at(v));
                     pt = convert_to_user(live_pt);
                 }
                 return _update_validator(_current_coords_to_check);

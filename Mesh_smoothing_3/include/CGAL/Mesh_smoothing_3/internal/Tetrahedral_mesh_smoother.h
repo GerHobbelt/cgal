@@ -15,10 +15,12 @@
 
 #include <CGAL/license/Mesh_smoothing_3.h>
 
-#include <CGAL/Mesh_smoothing_3/internal/predicates/predicates.h>
-#include <CGAL/Mesh_smoothing_3/internal/math_functions.h>
-#include <CGAL/Mesh_smoothing_3/internal/Function_minimizer.h>
+#include <CGAL/Mesh_smoothing_3/internal/utils/math_functions.h>
+#include <CGAL/Mesh_smoothing_3/internal/utils/Function_minimizer.h>
 #include <CGAL/Mesh_smoothing_3/internal/utils/log_time.h>
+
+
+#include <CGAL/IO/Color_ostream.h>
 
 #include <Eigen/Eigen>
 
@@ -91,7 +93,7 @@ public:
 
 
     using Size_query = std::function<double (unsigned vertex_id, Eigen::Vector3d coord)>;
-    using Size_batch_query = std::function<void (std::vector<unsigned> const &vertices, std::vector<Eigen::Vector3d> coords, std::vector<double> &sizes)>;
+    using Size_batch_query = std::function<void (std::vector<unsigned> const &vertices, std::vector<Eigen::Vector3d> const &coords, std::vector<double> &sizes)>;
 
     void set_target_sizing(Size_query query); // todo: implement and use.
     void set_target_sizing(Size_batch_query query);
@@ -150,10 +152,10 @@ public:
     enum OPTIMIZATION_TYPE {UNDEFINED, UNTANGLING, STIFFENING, LAPLACIAN, INFLATION};
 
     struct LBFGS_status {
-        unsigned iter = std::numeric_limits<unsigned>::max();
+        unsigned iter = (std::numeric_limits<unsigned>::max)();
         double step = 0.;
         unsigned nbEval = 0;
-        bool enabled() const { return iter != std::numeric_limits<unsigned>::max(); }
+        bool enabled() const { return iter != (std::numeric_limits<unsigned>::max)(); }
     };
 
 
@@ -200,7 +202,7 @@ private:
     std::vector<Tetrahedron_status> _callback_tet_storage;
     Eigen::VectorXd _callback_smoothing_gradient;
     Eigen::VectorXd _callback_boundary_gradient;
-    bool run_callback(OPTIMIZATION_TYPE opt_type, unsigned iter, LBFGS_status lbfgs_status = {std::numeric_limits<unsigned>::max(), 0., 0}, Eigen::VectorXd const *g = nullptr);
+    bool run_callback(OPTIMIZATION_TYPE opt_type, unsigned iter, LBFGS_status lbfgs_status = {(std::numeric_limits<unsigned>::max)(), 0., 0}, Eigen::VectorXd const *g = nullptr);
 
 
 private:
@@ -653,7 +655,7 @@ unsigned Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::evaluate_e
     for (int iter_t = 0; iter_t < static_cast<int>(_tet_storage.size()); ++iter_t) {
         unsigned t = static_cast<unsigned>(iter_t);
         Tet_storage const &tet = _tet_storage[t];
-        bool exact_check = exact_predicates::positive_tetrahedra({
+        bool exact_check = Math_functions::strictly_positive_tetrahedra({
             Math_functions::sub_line_vector(coords,tet.verts[0]),
             Math_functions::sub_line_vector(coords,tet.verts[1]),
             Math_functions::sub_line_vector(coords,tet.verts[2]),
@@ -753,7 +755,7 @@ inline void Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::update_
     double _1999_eps = std::sqrt(1e-18 + 4*1e-2* weighted_det_min*weighted_det_min);
 
     constexpr double forced_decrease_rate = 0.1;
-    double sigma = std::max(forced_decrease_rate, 1 - decrease_rate);
+    double sigma = (std::max)(forced_decrease_rate, 1 - decrease_rate);
     double mu = (1-sigma) * Math_functions::chi(_untangling_eps, weighted_det_min);
     double foldover_eps = 2 * std::sqrt(mu*(mu - weighted_det_min));
 
@@ -1372,7 +1374,7 @@ inline bool Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::run_unt
         if (!laplacian_precond) return d;
         if (verbose) logging.restart();
         Eigen::VectorXd md = linear_solver.solve(d);
-        for (unsigned i = 0; i < _coords.size(); ++i) {
+        for (unsigned i = 0; i < x.size(); ++i) {
             if (_locks[i]) md[i] = 0;
         }
         double scale_back = 1.;
@@ -1497,17 +1499,25 @@ inline bool Tetrahedral_mesh_smoother<Surface_patch_index, Curve_index>::run_qua
     number_of_lbfgs_iter = 0;
 
     Time_log logging("Tetrahedral_mesh_smoother");
-    if (_det_min <= 0) {
-        Colorized_print("Inverted elements detected, Tetrahedral_mesh_smoother will first try to untangle them.", ConsoleTextColor::BrightRed);
+    if (_det_min <= 0) { 
+        {
+            CGAL::IO::Color_stream_guard bright_red(std::cout, CGAL::IO::Ansi_color::BrightRed);
+            std::cout << "Inverted elements detected, Tetrahedral_mesh_smoother will first try to untangle them." << std::endl;
+        }
         run_untangling(1500);
         if (_det_min <= 0) {
-            Colorized_print("Input mesh still contains inverted elements, Tetrahedral_mesh_smoother cannot run its quality maximization routine.", ConsoleTextColor::BrightRed);
+            CGAL::IO::Color_stream_guard bright_red(std::cout, CGAL::IO::Ansi_color::BrightRed);
+            std::cout << "Input mesh still contains inverted elements, Tetrahedral_mesh_smoother cannot run its quality maximization routine." << std::endl;
             return false;
         }
-        Colorized_print("Untangling was success. Now maximizing worst quality.", ConsoleTextColor::BrightBlue);
+        {
+            CGAL::IO::Color_stream_guard bright_red(std::cout, CGAL::IO::Ansi_color::BrightBlue);
+            std::cout << "Untangling was success. Now maximizing worst quality." << std::endl;
+        }
     }
     else {
-        Colorized_print("Running standard elliptic energy before quality maximization.", ConsoleTextColor::BrightRed);
+        CGAL::IO::Color_stream_guard bright_red(std::cout, CGAL::IO::Ansi_color::BrightRed);
+        std::cout << "Running standard elliptic energy before quality maximization." << std::endl;
         run_untangling(2);
     }
     update_local_size();
