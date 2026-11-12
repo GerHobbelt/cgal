@@ -3,6 +3,7 @@ Algebraic_foundations
 Arithmetic_kernel
 CGAL_Core
 Cartesian_kernel
+Combinatorial_map
 Circulator
 Distance_2
 Distance_3
